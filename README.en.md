@@ -186,5 +186,6 @@ Further documentation: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`packages/agen
 
 ## Acknowledgements
 
-Built with awesome open-source foundations:
-[Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)
+- FramePilot is a derivative project built upon the open-source [EcomGen](https://github.com/linbei0/EcomGen) foundation, extending it with a freeform multimodal video workflow canvas, structured multimodal script agent, Volcengine Ark video execution pipeline, and creative analysis workspace. Special thanks to the upstream author and contributors.
+- Built with awesome open-source foundations:
+  [Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)

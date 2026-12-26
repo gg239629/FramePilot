@@ -253,5 +253,6 @@ pnpm build             # 全量构建全部 workspace 子包
 
 ## 致谢
 
-感谢以下优秀开源项目为 FramePilot 提供的底层基础设施支持：
-[Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)
+- 本项目基于开源项目 [EcomGen](https://github.com/linbei0/EcomGen) 进行二次开发，在其电商生图与本地优先底座之上扩展了 FramePilot 节点式多模态视频画布、结构化编剧 Agent、方舟视频执行管线与素材分析复盘等能力，特此致谢。
+- 感谢以下优秀开源项目提供的底层基础设施支持：
+  [Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)
