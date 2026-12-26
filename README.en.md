@@ -1,198 +1,190 @@
-# FramePilot · AI Ad Creative Studio
+<div align="center">
+  <img src="./apps/web/public/framepilot.png" alt="FramePilot Logo" width="76" height="76" />
+  <h1>FramePilot</h1>
+  <p><strong>Local-First Multimodal AI Ad Studio · Agent Harness × Node-Based AIGC Video Workflow</strong></p>
 
-[简体中文](./README.md) | English
+  <p>
+    <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/Fastify-5-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify 5" />
+    <img src="https://img.shields.io/badge/BullMQ-Redis-DC382D?style=flat-square&logo=redis&logoColor=white" alt="BullMQ & Redis" />
+    <img src="https://img.shields.io/badge/Pi_Agent-Structured_Harness-D97706?style=flat-square" alt="Pi Agent" />
+    <img src="https://img.shields.io/badge/OpenAPI-3.1-6BA539?style=flat-square&logo=openapiinitiative&logoColor=white" alt="OpenAPI 3.1" />
+    <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22+" />
+  </p>
 
-FramePilot is a local-first ad creative studio built on [EcomGen](https://github.com/linbei0/EcomGen). It combines a visual workflow canvas with e-commerce image generation, a model library, and a pattern studio.
+  <p>
+    <a href="./README.md">简体中文</a> ·
+    <strong>English</strong> ·
+    <a href="#preview">Preview</a> ·
+    <a href="#key-capabilities">Key Capabilities</a> ·
+    <a href="#architecture--agent-harness">Architecture</a> ·
+    <a href="#getting-started">Getting Started</a>
+  </p>
 
-## Video canvas
+  <br />
 
-1. Configure reasoning and image models in Settings. For image-to-video, add a Volcengine Ark (Seedance) model with its endpoint, API key, and model ID.
-2. Name a video project. Upload images, select a portrait, or generate product, character, and scene references.
-3. Connect nodes to share assets across creative branches. The script agent uses product facts, claim restrictions, and material descriptions. Vision models also receive the reference images.
-4. Expand the script into shots, refine prompts, and generate first frames and video clips. Preview and download clips individually, with separate subtitle and storyboard exports.
+  <img src="./docs/assets/framepilot-canvas-workflow.png" alt="FramePilot Multimodal Node Workflow Canvas" width="100%" />
+</div>
 
-Each node can use a different model. Rerunning a script preserves existing nodes and connections. BullMQ workers execute generation jobs, deduplicate requests, and resume polling saved video task IDs.
+<br />
 
-Creative analysis supports manual annotations. Campaign recommendations include test ideas and budget allocation with simulated sample reports.
+**FramePilot** is a local-first AI creative workbench for commercial visual and short-video ad production. It unifies a **freeform multimodal node workflow canvas (DAG)**, a **structured Agent Harness runtime**, and a **full-stack asynchronous generation pipeline**—enabling creators to compose reusable assets, multimodal scripts, text-to-image frames, and image-to-video clips alongside e-commerce product suites, a model identity library, and creative analytics.
 
-## E-commerce workbench preview
+---
 
-| Project gallery | Product setup |
-| --- | --- |
-| ![EcomGen project gallery](./docs/assets/ecomgen-home-overview.png) | ![EcomGen product setup](./docs/assets/ecomgen-project-setup.png) |
+## Why FramePilot?
 
-| Storyboard review | Generation results |
-| --- | --- |
-| ![EcomGen storyboard review](./docs/assets/ecomgen-storyboard-selection.png) | ![EcomGen generation results](./docs/assets/ecomgen-generation-results.png) |
+| Pillar | Design Choice | Problem Solved |
+| --- | --- | --- |
+| **Freeform Node DAG Canvas** | Native Pointer Events + SVG dynamic Bezier graph with blank-canvas start, DFS cycle prevention, typed ports, and auto-layout | Breaks rigid form-based pipelines while keeping single-node iteration effortless |
+| **Agent Harness & Guardrails** | Pi Agent runtime + read-only tool sandbox + SHA-256 prompt/schema versioning + strict structured-output invariants | Eliminates hallucinated specs, duration drift, prohibited claims, and runaway loops |
+| **Decoupled Planning & Execution** | Agent generates structured plans for Human-in-the-Loop review; BullMQ workers execute deterministic paid API calls | Prevents double-billing during crashes or retries on long-running image/video jobs |
+| **Local-First Security Boundary** | Encrypted API keys (`SecretBox`), project-scoped reference checks, SSRF download allowlist, and MP4 header verification | Zero credential leakage to frontend, prompts, or manifests; full prompt auditability |
 
-## Features
+---
 
-### E-commerce suite workbench
+## Preview
 
-- **Fact-grounded projects**: store product descriptions, `verifiedFacts`, prohibited claims, brand guidelines, target markets, platforms, copy languages, and default generation modes.
-- **Three planning modes**: `AI planning`, `manual selection`, and `suite`, with recent-config snapshots for reusing prior planning setups.
-- **Pi Agent storyboard planning**: reads built-in templates, suites, and platform guidance to write final, model-ready image prompts. Supports an optional web visual-research toggle (visual inspiration only; never promoted to product facts).
-- **Templates & suite library**: ships 25 built-in e-commerce image templates (plus custom template import) and 1,173 reusable storyboard suites across 24 L1 and 169 L2 categories. Assigns 8 conversion-funnel shot roles (`HERO`, `PAIN_POINT`, `COMPARISON`, `SCENE`, `DETAIL`, `TRUST`, `VARIANT`, `CTA`) to prevent repetitive outputs.
-- **Pixel protection & auditability**: distinguishes `PRODUCT_TRUTH`, packaging, and reference assets; `PIXEL_PROTECTED` mode enforces current-project product-truth inputs. Every output persists its exact `compiledPrompt` and dispatched parameter snapshot.
-- **Editing, AI layering & export**: branch-based masked inpainting, outpainting, and versioned edit sessions; AI element segmentation exporting per-layer PNG, ZIP, and PSD files; manual review followed by ZIP export with `manifest.json`.
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-home.png" alt="FramePilot Home Studio" />
+      <p align="center"><strong>Studio Home</strong> · Video &amp; visual suite entrypoints, creative tools, and project gallery</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-canvas-blank.png" alt="FramePilot Blank Canvas" />
+      <p align="center"><strong>Blank Workflow Canvas</strong> · Minimal starter dock, left node rail, and AI director bar</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-canvas-workflow.png" alt="FramePilot Multimodal Node Workflow" />
+      <p align="center"><strong>Multimodal DAG Orchestration</strong> · Product &amp; Model refs → Script → T2I → I2V → Master</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-results.png" alt="FramePilot E-Commerce Suite Results" />
+      <p align="center"><strong>Visual Suite Workbench</strong> · Fact-grounded batch generation and 1-click handoff to video</p>
+    </td>
+  </tr>
+</table>
 
-### Suite Forge, Model Library & Asset Library
+---
 
-- **Suite Forge**: upload a set of high-performing product images and let the Agent reverse-engineer a Campaign Style Lock, shot sequence, and per-shot prompt templates into a reusable suite.
-- **Model Library**: define model identities (gender, age, heritage, stature, build) and run casting jobs for consistent multi-pose portraits and scene shots.
-- **Global Asset Library**: browse uploads, generated outputs, and layer files across all projects and reuse them anywhere.
+## Key Capabilities
 
-### Pattern Studio (POD)
+### 1. Multimodal Node Workflow Canvas
 
-- **AI drafting workbench**: persistent design drafts supporting multi-image references (including hand-drawn sketches), candidate comparison, full-image or region-bounded edits, background cutout, and explicit finalization into the formal pattern library.
-- **Pattern assets & derivation**: extract patterns from product photos, draft from prompts, or upload directly; derive variants via deterministic HSL recoloring or generative restyling with full lineage.
-- **Local tiling check & packaging pipeline**: deterministic pixel comparison reports tileable vs. visible seam without altering the artwork. Answer three questions (print spec, layout, target platform) to run `tiling check -> 300DPI print pack & mockups -> cross-border listing copy`. Full-bleed (`TILE`) runs with a failed tiling check pause for a user decision instead of silently downgrading (except `MIRROR` repeat layouts, which are constructively seamless).
+- **Freeform DAG & Type-Safe Wiring**: New video projects open to a clean blank canvas. Add 8 node types (Actor / Product / Scene materials, Script/Prompt, Text-to-Image, Image-to-Video, Audio, Master Output) via the left dock, double-click, or right-click. Built-in **DFS cycle detection** and port type checks enforce valid graph topology.
+- **Multi-Branch Reuse & Reference Inheritance**: One material node can fan out to multiple creative branches; rerunning a script preserves existing nodes and edges; upstream visual references propagate transitively across script nodes into downstream image generation (up to 6 refs per node with explicit role tags).
+- **Per-Node Model Selection & Shot Expansion**: Independently select configured reasoning, image, or video models per node, expand structured scripts non-destructively into shot node chains, and rerun individual nodes without recomputing the whole graph.
+- **HTTP `206` Range Streaming & Export**: Fastify serves generated MP4 files with full `Accept-Ranges` / `206 Partial Content` support for synchronized multi-shot `<video>` timeline playback, per-clip downloads, SRT subtitles, and JSON production manifests.
 
-### Providers & security boundary
+### 2. Agent Harness & Structured Multimodal Scripting
 
-- **Multi-protocol providers**: supports OpenAI-compatible reasoning and image APIs, Google Gemini native image generation (Nano Banana; NB3 adds native transparency and 8K), segmentation providers (fal.ai SAM 3, self-hosted Grounded-SAM, Seedream layerize, Gemini layer decomposition (Nano Banana 3), Gitee AI SAM 3), and web search sources (Brave, Tavily, self-hosted SearXNG).
-- **Local credential isolation**: API keys are encrypted at rest by the backend. The browser never connects to Redis, SQLite, local storage, or external providers directly, and credentials never appear in prompts, logs, or export manifests.
+- **Multimodal Script Agent (`writeCanvasScript`)**: Vision-capable reasoning models inspect upstream actor, product, and scene images directly alongside verified product facts and prohibited claim rules; text-only models consume material descriptions. Outputs pass strict validation: 1–8 shots, integer 4–15s per shot, **exact total duration match**, and hard server-side prohibited claim rejection.
+- **Read-Only Tool Sandbox & Controlled Research**: Planning agents only access read-only domain tools (templates, platform guidance, suite definitions) plus audited web research (Brave / Tavily / SearXNG serial fallback). External search snippets are isolated as untrusted visual inspiration and never promoted into `verifiedFacts`.
+- **Deterministic Versioning & Auditability**: `SHA-256` hashing over `systemPrompt + tools + outputSchema + model` yields deterministic `sessionId`s; every image run persists its exact `compiledPrompt` and dispatched parameter snapshot.
 
-## How it works
+### 3. Commercial Visual Suite & Companion Studios
+
+- **E-Commerce Visual Suite Workbench**: Supports `AI planning`, `manual selection`, and `suite` modes with 25 visual templates, 1,173 reusable storyboard suites, 8 conversion-funnel shot roles, `PIXEL_PROTECTED` product-truth enforcement, masked editing, AI layer segmentation (PNG / ZIP / PSD), and ZIP export.
+- **Model Library, Suite Forge & Global Asset Library**: Maintain consistent model identities across shots, reverse-engineer reference suites into reusable style locks, and share assets across projects.
+- **Pattern Studio (POD)**: Multi-reference AI drafting, background cutout, deterministic HSL recoloring, local pixel tiling verification, and automated `tiling check → 300DPI print pack → listing copy` pipelines.
+- **Creative Analysis & Campaign Recommendations**: Manual shot/hook annotation alongside platform test ideas and budget split planning.
+
+---
+
+## Architecture & Agent Harness
+
+### Runtime Architecture
 
 ```mermaid
 flowchart LR
-  A[Product facts & assets] --> B[API validates & enqueues]
-  B --> C[Pi Agent reads guidance & writes final prompts]
-  C --> D[User reviews & edits storyboard]
-  D --> E[Worker checks guards & calls provider]
-  E --> F[Edit / AI layering / Review]
-  F --> G[ZIP / PSD & manifest export]
+  Web["Web Studio<br/>React 19 + DAG Canvas"] -->|REST / SSE / HTTP 206| API["Fastify 5 API<br/>Validation · Dedup · Range Media"]
+  API --> DB[("SQLite + Local Store<br/>SecretBox Encryption")]
+  API -->|202 Enqueue| Queue[("Redis / BullMQ<br/>Queues & Event Bus")]
+  Queue --> Worker["BullMQ Worker<br/>Deterministic Execution"]
+  Worker --> Agent["Pi Agent Harness<br/>Read-Only Tools & Schema Guards"]
+  Worker --> Providers["Multi-Protocol Providers<br/>LLM / Gemini / OpenAI / Ark Seedance / SAM"]
+  Worker --> DB
+  Worker -->|Invalidation| Queue
+  Queue -->|Pub/Sub| API
 ```
 
-The API validates, persists, and enqueues; Pi Agent interprets e-commerce rules and writes final prompts; the Worker checks cancellation, assets, capabilities, and parameters before dispatching requests. REST is the source of truth; SSE only invalidates frontend caches. See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for runtime invariants.
+### Canvas Execution & Billing-Safe Crash Recovery
 
-## Getting started
+```mermaid
+flowchart LR
+  A["Material / Model Nodes"] --> B["Multimodal Script Agent<br/>Schema + Duration + Claim Guards"]
+  B --> C["Human-in-the-Loop<br/>Expand Shots & Refine Nodes"]
+  C --> D["Image Worker<br/>Sharp Normalize + Idempotency Key"]
+  D --> E["Video Worker<br/>Mark EXTERNAL_REQUEST_STARTED"]
+  E --> F{"Remote taskId saved?"}
+  F -- "Persisted providerTaskId" --> G["Safe Polling & Verification<br/>Allowlist + 128MB Cap + ftyp Check"]
+  F -- "Crash before ack" --> H["Block Auto-Retry<br/>Prevent Double Billing"]
+  G --> I["HTTP 206 Range Playback<br/>MP4 / SRT / Manifest Export"]
+```
 
-### Option 1: Docker Compose (recommended)
+---
 
-Docker Compose starts Redis, the API, and the Worker. The API serves the built frontend (`apps/web/dist`), so **only port `8787` needs to be exposed**.
+## Supported Model Protocols
 
-1. Copy the environment template and generate a 32-byte Base64 master key:
+| Capability | Protocols / Providers | Notes |
+| --- | --- | --- |
+| **Reasoning & Scripting** | OpenAI-compatible (Chat Completions / Responses / DashScope) | Multimodal vision input, structured JSON output, adaptive `thinkingLevel` |
+| **Text / Reference to Image** | OpenAI-compatible Images, Google Gemini native (Nano Banana) | Multi-image reference guidance, 1K–8K, NB3 native transparency |
+| **Image to Video** | Volcengine Ark (Seedance, `videoProtocol: "ark"`) | Async task dispatch, crash-safe task-ID resume polling, local MP4 storage |
+| **AI Layer Segmentation** | fal.ai SAM 3, Grounded-SAM, Seedream Layerize, Gemini Layerize, Gitee AI SAM 3 | Exports per-layer transparent PNGs, ZIP, and editable PSD |
+| **Controlled Web Research** | Brave, Tavily, self-hosted SearXNG | Priority-ordered serial fallback; visual inspiration only |
+
+---
+
+## Getting Started
+
+### Option 1: Docker Compose (Recommended)
+
+Docker Compose starts Redis, API, and Worker, with the API serving the built frontend on **port `8787`**.
 
 ```bash
 cp .env.example .env
+# Generate a 32-byte Base64 master key and add it to .env (never commit .env)
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-```
-
-2. Set `ECOMGEN_MASTER_KEY` in `.env` (never commit `.env`), then start the stack:
-
-```bash
 docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:8787` (on a remote server, front it with Nginx/Caddy and HTTPS). Tail logs or stop:
+Open `http://127.0.0.1:8787` and configure your reasoning, image, and optional Volcengine Ark (Seedance) video provider in **Settings**.
 
-```bash
-docker compose logs -f api worker
-docker compose down
-```
+### Option 2: Local Development
 
-### Option 2: Local development
-
-**Prerequisites**: Node.js 22+, pnpm 11 (pinned to `11.19.0`), Redis 6.2+ (a local Redis 7 container works well), and at least one reasoning and image provider.
-
-1. Install dependencies and configure `.env`:
+**Prerequisites**: Node.js `22+`, pnpm `11`, Redis `6.2+`.
 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+cp .env.example .env   # Add your 32-byte Base64 master key
+pnpm dev               # Starts API (8787), Worker, and Web (5173)
 ```
 
-Generate `ECOMGEN_MASTER_KEY` as shown above and add it to `.env`. By default, data is stored in `./data` and Redis connects at `redis://127.0.0.1:6379`.
+---
 
-2. Start services (with Redis running):
+## Monorepo & Commands
 
 ```bash
-pnpm dev
-```
-
-Or run each process in its own terminal:
-
-```bash
-pnpm dev:api       # http://127.0.0.1:8787
-pnpm dev:worker    # prints "ecomgen worker ready" when ready
-pnpm dev:web       # Vite dev server, usually http://127.0.0.1:5173
-```
-
-> **Separate frontend deployment**: `VITE_API_BASE_URL` is a **build-time** variable. Set it to a browser-reachable API URL (e.g. `https://api.example.com/api/v1`) before running `pnpm --filter @ecomgen/web build`, and configure `ECOMGEN_CORS_ORIGINS` on the API. Same-origin setups (Docker Compose or local Vite proxy) do not need either setting.
-
-### Provider configuration notes
-
-Open the settings drawer in the top-right corner of the workbench:
-
-- **OpenAI-compatible Images**: provide a Base URL and model ID supporting `/images/generations` and `/images/edits`.
-- **Google Gemini native image generation (Nano Banana)**: set Base URL to `https://generativelanguage.googleapis.com/v1beta` (or a relay that passes this protocol through), and image API type to `gemini`. Model IDs such as `gemini-nano-banana-3` (1K/2K/4K/8K and native transparency), `gemini-nano-banana-2.1`, `gemini-3-pro-image`, `gemini-2.5-flash-image`. References are sent inline; from NB3 onward parameter-level transparency is supported (`background: transparent` yields RGBA PNG), while earlier models have no alpha. Because Gemini does not support OpenAI-style masks, masked inpainting and outpainting are explicitly rejected by capability checks.
-- **Gemini layer decomposition (Nano Banana 3)**: choose the `gemini_layerize` segmentation protocol to split a whole image into an inpainted background plus transparent foreground layers in one request (element pixels still come from the original image; the model only decides the selection). Requires the upstream to pass multi-image output through: the official API works, but **some relays return only a single image and do not support layer decomposition** (their transparency, 8K and image editing may still work); confirm your upstream passes multi-part images through before relying on it.
-- **Segmentation & web search**: configure segmentation providers for AI layering and search sources (tried serially by numeric priority) for visual research.
-
-## Navigation
-
-| Route | Page | Purpose |
-| --- | --- | --- |
-| `/` | Project gallery | Create, archive, restore, and delete projects; open studios and settings |
-| `/projects/:projectId` | Project workbench | Setup → Storyboard → Results: assets, planning, generation, editing, layering, export |
-| `/library` | Global asset library | Browse and reuse uploads, outputs, and layer files across projects |
-| `/models` | Model library | Create model identities and cast consistent portraits and scene shots |
-| `/patterns` | Pattern Studio | Manage finalized POD patterns, extract/derive, verify tiling, print packs, listing copy |
-| `/patterns/:patternId` | Pattern workspace | Preview artwork/tiling/print packs, run the packaging pipeline, inspect lineage |
-| `/pattern-drafts` | Pattern drafts | Manage in-progress pattern drafting spaces |
-| `/pattern-drafts/:draftId` | AI drafting workbench | Multi-reference drafting, candidate comparison, full/region edits, cutout, finalization |
-| `/suite-forge` | Suite Forge | Reverse-engineer viral product suites into reusable templates |
-
-## Tech stack & project structure
-
-| Layer | Stack |
-| --- | --- |
-| Web | React 19, Vite 6, Ant Design 6, React Router 7, TanStack Query 5, Motion, openapi-fetch, ag-psd, fflate |
-| API | Fastify 5, TypeBox, SQLite (better-sqlite3), SSE, multipart, Sharp |
-| Worker | BullMQ, Redis, Sharp, Archiver, ag-psd |
-| Agent | `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai` |
-| Tooling | TypeScript ESM, pnpm workspace, Vitest, OpenAPI 3.1 |
-
-```text
-apps/
-  api/              Fastify API, uploads, provider config, SSE
-  web/              React + Vite desktop-first workbench
-  worker/           BullMQ consumers for planning, generation, editing, layering, patterns, export
-packages/
-  agent/            Pi Agent runtime, read-only business tools, prompt revision
-  contracts/        Cross-app domain types and TypeBox contract source of truth
-  core/             SQLite persistence, local storage, encryption, fingerprinting, pipeline state
-  ecom-skill/       25 built-in e-commerce image templates and execution profiles
-  ecom-suite/       1,173 built-in suites and 24/169 category taxonomy
-  ecom-suite-forge/ Suite Forge system prompt and reverse-engineering workflow
-  jobs/             Redis, BullMQ queues, and project event bus
-  providers/        OpenAI-compatible / Gemini / segmentation adapters and probes
-openapi.yaml        API contract (generated from packages/contracts)
-```
-
-## Common commands
-
-```bash
-pnpm test:affected     # Run tests for changed packages and dependents (daily default)
+pnpm test:affected     # Test changed packages and dependents
 pnpm build:affected    # Build changed packages and upstream dependencies
-pnpm test:e2e:mock     # Run the full Mock API/Worker end-to-end suite
-pnpm gen:openapi       # Regenerate OpenAPI spec from packages/contracts
-pnpm verify-contracts  # Verify OpenAPI contract and generated artifacts
+pnpm test              # Run full Vitest unit & interaction suite
+pnpm test:e2e:mock     # Run end-to-end Mock API/Worker verification
+pnpm gen:openapi       # Regenerate OpenAPI 3.1 contract from packages/contracts
+pnpm verify-contracts  # Verify contract and generated schema consistency
 pnpm build             # Build all workspace packages
-pnpm test              # Run all Vitest tests
 ```
 
-Further reading:
-- Runtime architecture & invariants: [`ARCHITECTURE.md`](./ARCHITECTURE.md)
-- Pi Agent adapter: [`packages/agent/README.md`](./packages/agent/README.md)
-- Worker executor: [`apps/worker/README.md`](./apps/worker/README.md)
-- Web workbench frontend: [`apps/web/README.md`](./apps/web/README.md)
+Further documentation: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
 
-## Acknowledgements & upstream sources
+---
 
-- [Pi](https://github.com/badlogic/pi-mono) for the underlying Agent runtime.
-- [liangdabiao/ecom-details-image](https://github.com/liangdabiao/ecom-details-image) for the e-commerce template and visual guidance baseline. Upstream templates are pinned inside `packages/ecom-skill`; see [`packages/ecom-skill/UPSTREAM.md`](./packages/ecom-skill/UPSTREAM.md) and [`packages/ecom-suite-forge/UPSTREAM.md`](./packages/ecom-suite-forge/UPSTREAM.md) for provenance and local boundaries.
-- The [LINUX DO](https://linux.do) community for feedback and support throughout development.
+## Acknowledgements
+
+Built with awesome open-source foundations:
+[Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)

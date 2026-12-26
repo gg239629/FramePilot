@@ -1,198 +1,257 @@
-# FramePilot · AI 广告创意工作台
+<div align="center">
+  <img src="./apps/web/public/framepilot.png" alt="FramePilot Logo" width="76" height="76" />
+  <h1>FramePilot</h1>
+  <p><strong>本地优先的多模态 AI 广告创意工作台 · Agent Harness × 节点式 AIGC 视频工作流</strong></p>
 
-简体中文 | [English](./README.en.md)
+  <p>
+    <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/Fastify-5-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify 5" />
+    <img src="https://img.shields.io/badge/BullMQ-Redis-DC382D?style=flat-square&logo=redis&logoColor=white" alt="BullMQ & Redis" />
+    <img src="https://img.shields.io/badge/Pi_Agent-Structured_Harness-D97706?style=flat-square" alt="Pi Agent" />
+    <img src="https://img.shields.io/badge/OpenAPI-3.1-6BA539?style=flat-square&logo=openapiinitiative&logoColor=white" alt="OpenAPI 3.1" />
+    <img src="https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22+" />
+  </p>
 
-FramePilot 是基于 [EcomGen](https://github.com/linbei0/EcomGen) 的本地 AI 广告创作工作台。创作者可以在节点画布上组合商品图、人物、场景和剧本，为同一商品制作多版广告，也可以直接从一张图生成视频。
+  <p>
+    <strong>简体中文</strong> ·
+    <a href="./README.en.md">English</a> ·
+    <a href="#界面预览">界面预览</a> ·
+    <a href="#核心能力">核心能力</a> ·
+    <a href="#系统架构与-agent-harness">系统架构</a> ·
+    <a href="#快速开始">快速开始</a>
+  </p>
 
-## 视频画布
+  <br />
 
-1. 在「设置」中添加推理与生图模型。需要图生视频时，添加「视频 · 火山方舟（Seedance）」并填写服务地址、密钥和模型 ID。
-2. 在工作台选择「视频生成」，输入项目名称。上传素材、选用模特库图片，或通过生图模型生成参考图。
-3. 拖动端口或用「添加上游」连接节点。剧本 Agent 结合商品事实、禁用声明和素材生成分镜。视觉模型读取图片和描述，文本模型读取描述。
-4. 按需展开分镜，逐镜编辑画面和动作。生成的图片可以作为视频首帧。视频片段支持预览和单独下载，字幕与分镜清单可分别导出。
+  <img src="./docs/assets/framepilot-canvas-workflow.png" alt="FramePilot 多模态节点工作流画布" width="100%" />
+</div>
 
-剧本、图片、视频节点可独立选模型和运行。一个素材节点可以连接多个分支，重跑剧本会保留现有画布。生成任务通过 BullMQ 分发给 Worker，使用请求指纹去重，并记录远端视频任务 ID 以便恢复查询。
+<br />
 
-素材分析支持手动标注。投放推荐提供平台测试建议和预算分配，示例报表使用模拟数据。
+**FramePilot** 是一套面向电商与短视频广告生产的本地优先 AI 创意工作台。它将 **节点式多模态视频工作流（DAG Canvas）**、**可控 Agent Harness 运行时** 与 **商业视觉生产闭环** 整合到同一个工作空间中：创作者既可以从空白画布自由编排「素材 → 剧本 Agent → 文生图 → 图生视频 → 成片导出」，也能在同一项目内无缝切换电商套图、模特库、套图工坊、花型工坊与投放复盘。
 
-## 电商套图工作台预览
+---
 
-| 项目入口 | 商品配置 |
-| --- | --- |
-| ![EcomGen 项目入口](./docs/assets/ecomgen-home-overview.png) | ![EcomGen 商品配置](./docs/assets/ecomgen-project-setup.png) |
+## 为什么是 FramePilot？
 
-| 分镜确认 | 生成结果 |
-| --- | --- |
-| ![EcomGen 分镜确认](./docs/assets/ecomgen-storyboard-selection.png) | ![EcomGen 生成结果](./docs/assets/ecomgen-generation-results.png) |
+| 维度 | 核心设计 | 解决的痛点 |
+| --- | --- | --- |
+| **自由节点工作流** | 原生 Pointer Events + SVG 动态贝塞尔连线画布，支持空白起稿、自由拖拽、端口连线、DFS 判环与拓扑自动排版 | 打破传统表单式工具限制，兼顾新手模板起步与专业创作者单节点微调 |
+| **Agent Harness 护栏** | Pi Agent 统一运行时 + 只读业务工具沙箱 + Prompt/Schema 版本哈希 + Structured Output 业务不变量强校验 | 杜绝模型幻觉、越权调用、时长漂移与违禁广告词输出 |
+| **推理与执行解耦** | Agent 只产出结构化方案并进入 Human-in-the-Loop 审阅；BullMQ Worker 负责资产校验、幂等去重与确定性调用 | 避免长异步、按次计费的生图/视频任务因崩溃或循环重试造成重复扣费 |
+| **本地优先安全边界** | 凭据经后端 `SecretBox` 加密落盘；前端不直连 DB/Redis/外部模型；视频下载内置 SSRF 域名白名单与文件头校验 | API Key 零泄露，所有生成的 `compiledPrompt` 与参数快照可审计、可追溯 |
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-home.png" alt="FramePilot 首页工作台" />
+      <p align="center"><strong>首页工作台</strong> · 视频生成 / 套图项目入口、常用工具与项目画廊</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-canvas-blank.png" alt="FramePilot 空白创作画布" />
+      <p align="center"><strong>空白节点画布</strong> · 极简起步卡片、左侧节点工具坞与底部 AI 导演指令栏</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-canvas-workflow.png" alt="FramePilot 多模态节点工作流" />
+      <p align="center"><strong>多模态 DAG 编排</strong> · 商品素材 + 模特库联动 → 剧本 → 文生图 → 图生视频 → 成片</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/framepilot-results.png" alt="FramePilot 电商套图结果工作台" />
+      <p align="center"><strong>电商套图结果区</strong> · 事实约束批量生图、一键打包下载或带入视频生成</p>
+    </td>
+  </tr>
+</table>
+
+---
 
 ## 核心能力
 
-### 电商套图工作台
+### 1. 节点式多模态视频画布（Node Workflow Canvas）
 
-- **项目化事实约束**：统一管理商品描述、已核实事实（`verifiedFacts`）、禁止声明、品牌规范、目标市场、平台、文案语种与默认生成模式。
-- **三种规划模式**：支持 `AI 智能规划`、`手动选择` 和 `套图` 三种入口，并提供“最近配置”快照一键复用历史参数。
-- **Pi Agent 分镜规划**：基于内置模板、套图与平台规则直接产出可执行生图 Prompt，支持按需开启受控联网视觉研究（仅作视觉灵感，不写入商品事实）。
-- **内置模板与套图库**：内置 25 种电商图片模板（支持导入自定义模板）与 1,173 套可复用分镜套图，覆盖 24 个一级类目与 169 个二级类目；通过 8 种分镜角色（主图 / 痛点 / 对比 / 场景 / 细节 / 信任 / 变体 / 转化）避免套图同质化。
-- **像素保护与可追溯**：区分 `PRODUCT_TRUTH`、包装图与参考图；`PIXEL_PROTECTED` 模式强制使用当前项目的商品真值素材。每次生成均落盘 `compiledPrompt` 与实际下发参数快照。
-- **编辑、AI 分层与导出**：支持输出分支上的蒙版重绘、画布外扩与多版本编辑会话；支持 AI 元素识别与逐层 PNG / ZIP / PSD 导出；审核完成后一键打包 ZIP 并附带 `manifest.json`。
+- **自由画布与 DAG 约束**：新建视频项目默认打开纯净空白画布；支持左侧工具坞、双击或右键空白处新增 8 类节点（人物形象 / 商品素材 / 场景图片 / 剧本提示词 / 文生图 / 图生视频 / 配音配乐 / 成片合成）。内置 **DFS 判环** 与强类型端口规则（视频节点仅接单首帧且拒接人脸原图）。
+- **多分支复用与上下文继承**：单个素材节点可同时连向多个创意分支；重跑剧本保留既有画布与连线；上游参考图可跨剧本节点自动继承至下游文生图节点（单节点上限 6 张，自动附带 `演员 / 商品 / 场景` 角色语义）。
+- **节点级多模型热切换**：每个剧本、文生图、图生视频节点均可独立切换已配置 Provider 模型并局部重跑，支持非破坏式「展开分镜」一键生成多镜节点链。
+- **三轨成片预览与流式播放**：基于 Fastify **HTTP `206 Partial Content` Range** 流式接口支撑前端 `<video>` 多镜同步回放，支持单镜视频下载、SRT 字幕与 JSON 制作清单导出。
 
-### 套图工坊、模特库与资产库
+### 2. Agent Harness 与结构化编剧引擎
 
-- **套图工坊（Suite Forge）**：上传一组爆款商品图，由 Agent 反推出 Campaign Style Lock、分镜顺序与逐镜 Prompt 模板，沉淀为可复用的套图资产。
-- **模特库**：维护模特身份档案（性别、年龄、族裔、身高、体型），通过选角任务生成外观一致的多姿态定妆照与场景图。
-- **全局资产库**：跨项目集中浏览上传素材、生成结果与分层文件，一键复用到其他项目。
+- **多模态结构化编剧（`writeCanvasScript`）**：视觉模型同时读取商品事实、禁用声明及上游参考图，纯文本模型读取素材描述；输出严格受 TypeBox Schema 约束（1–8 个分镜、单镜 4–15 秒整数、**总时长精确等于目标时长**、服务端硬拦截禁用声明）。
+- **只读工具沙箱与受控联网**：规划 Agent 仅暴露只读业务工具（模板规范、市场与平台规范、套图分镜规范）与受控搜索工具（Brave / Tavily / SearXNG 串行回退 + 审计记录），禁止执行 Shell、读写本地文件或抓取任意网页；外部搜索结果与 `verifiedFacts` 严格隔离。
+- **确定性版本化与审计落盘**：聚合 `systemPrompt + tools + outputSchema + model` 计算 `SHA-256` 哈希生成确定性 `sessionId`；每次生图落盘实际发送的 `compiledPrompt` 与参数快照。
 
-### 花型工坊（POD）
+### 3. 双模式商业视觉与周边工坊
 
-- **AI 起稿工作台**：以可恢复的草稿空间承载多参考图（含手绘草图）起稿、多候选对比、整图/选区改稿与去底处理，确认定稿后再入正式花型库。
-- **花型资产与衍生**：支持从商品图提取、AI 起稿或直接上传，提供确定性 HSL 改色与生成式构图/画风衍生（保留血缘）。
-- **本地验缝与成包流水线**：本地像素比对给出“可平铺 / 接缝明显”判定，不改动画稿；回答品类规格、版式与目标平台后，一键串起「验缝 → 300DPI 规格包与示意图 → 跨境 Listing 文案」。满印版式遇到验缝未通过（非镜像排列）时显式停靠交由用户裁决，不静默降级。
+- **电商套图工作台**：支持 `AI 智能规划`、`手动选择` 与 `套图` 三种规划模式；内置 25 种电商模板与 1,173 套可复用分镜套图，覆盖 8 种转化漏斗角色（主图 / 痛点 / 对比 / 场景 / 细节 / 信任 / 变体 / 转化）；支持 `PIXEL_PROTECTED` 商品像素保护、蒙版局部重绘、AI 元素分层（PNG / ZIP / PSD）与一键 ZIP 导出。
+- **模特库、套图工坊与全局资产库**：跨项目复用素材与成图；通过模特档案与参考脸保持多镜头人物一致性；支持上传爆款套图反推为可复用风格锁与分镜模板。
+- **花型工坊（POD）**：支持多参考图 AI 起稿、去底、确定性 HSL 改色与衍生，内置本地像素验缝与 `验缝 → 300DPI 规格包 → 跨境 Listing 文案` 成包流水线（满印验缝风险显式停靠交由用户裁决）。
+- **素材分析与投放复盘**：支持分镜卖点与口播标注、平台对照测试建议及测试预算分配规划。
 
-### Provider 与安全边界
+---
 
-- **多协议模型适配**：支持 OpenAI-compatible 推理与生图、Google Gemini 原生生图（Nano Banana，NB3 起含原生透明底与 8K），以及 fal.ai SAM 3、自部署 Grounded-SAM、Seedream 图层拆分、Gemini 图层分解（Nano Banana 3）、Gitee AI SAM 3 等分割协议；联网研究支持 Brave、Tavily 与自部署 SearXNG。
-- **本地密钥隔离**：API Key 由后端加密存储，前端不直连 Redis、SQLite、本地目录或外部 Provider，凭据不进入 Prompt、日志或导出清单。
+## 系统架构与 Agent Harness
 
-## 工作原理
+### 运行时分层架构
 
 ```mermaid
 flowchart LR
-  A[商品事实与素材] --> B[API 校验并入队]
-  B --> C[Pi Agent 读取规范并生成最终 Prompt]
-  C --> D[用户审阅与编辑分镜]
-  D --> E[Worker 校验条件并调用 Provider]
-  E --> F[编辑 / AI 分层 / 审核]
-  F --> G[ZIP / PSD 与 manifest 导出]
+  Web["Web 工作台<br/>React 19 + DAG Canvas"] -->|REST / SSE / HTTP 206| API["Fastify 5 API<br/>校验 · 鉴权 · 指纹去重 · 流式媒体"]
+  API --> DB[("SQLite + 本地存储<br/>SecretBox 加密")]
+  API -->|202 入队| Queue[("Redis / BullMQ<br/>任务队列 & 事件总线")]
+  Queue --> Worker["BullMQ Worker<br/>确定性执行 & 状态机"]
+  Worker --> Agent["Pi Agent Harness<br/>只读工具沙箱 & Schema 护栏"]
+  Worker --> Providers["多协议 Provider 适配层<br/>推理 / Gemini / OpenAI / 方舟 Seedance / 分割"]
+  Worker --> DB
+  Worker -->|缓存失效事件| Queue
+  Queue -->|Pub/Sub| API
 ```
 
-API 只负责校验、持久化和入队；Pi Agent 负责理解电商规范并写出最终 Prompt；Worker 只做取消、资产、能力与参数检查后执行调用。REST 是状态真相，SSE 只用于通知前端刷新查询。完整设计见 [`ARCHITECTURE.md`](./ARCHITECTURE.md)。
+### 节点画布异步执行与防重复计费状态机
+
+```mermaid
+flowchart LR
+  A["素材 / 模特库节点"] --> B["多模态剧本 Agent<br/>Schema + 时长守恒 + 禁用词拦截"]
+  B --> C["Human-in-the-Loop<br/>展开分镜 / 单镜编辑"]
+  C --> D["文生图 Worker<br/>Sharp 预处理 + 幂等键"]
+  D --> E["图生视频 Worker<br/>写前标记 EXTERNAL_REQUEST_STARTED"]
+  E --> F{"获取远端 taskId?"}
+  F -- "落盘 providerTaskId" --> G["安全轮询与校验<br/>域名白名单 + 128MB 限流 + ftyp 校验"]
+  F -- "提交态未知崩溃" --> H["阻断自动重试<br/>防止重复扣费"]
+  G --> I["HTTP 206 流式播放<br/>MP4 / SRT / Manifest 导出"]
+```
+
+### 关键运行时不变量
+
+| 护栏类别 | 实现位置 | 核心保障 |
+| --- | --- | --- |
+| **DAG 拓扑与引用安全** | `apps/web/src/features/workbench/canvasGraph.ts`<br/>`packages/core/src/repository.ts` | 前端 DFS 判环与端口类型约束；后端 `canvasReferencePath` 校验全部参考图归属当前项目，阻断跨项目越权引用 |
+| **Agent 结构化不变量** | `packages/agent/src/runtime.ts`<br/>`packages/agent/src/canvas-script.ts` | 有界流控制 + JSON Schema 强制输出 + 分镜时长总和严格等于目标时长 + 服务端禁用声明拦截 |
+| **幂等与防重复扣费** | `apps/api/src/routes/canvas.ts`<br/>`apps/worker/src/job-canvas.ts` | SQLite 事务内请求指纹去重；发起外部付费调用前标记 `EXTERNAL_REQUEST_STARTED`（`retryable: false`）；保存远端视频 `providerTaskId`，进程重启仅恢复查询不重复下单 |
+| **外部下载与凭据隔离** | `apps/worker/src/job-canvas.ts`<br/>`packages/core/src/files.ts` | 强制 HTTPS Base URL、禁用重定向、视频下载域名白名单防 SSRF、128MB 流式上限与 MP4 `ftyp` 魔数验证；API Key 永不回传前端或进入 Prompt/日志 |
+
+---
+
+## 多协议模型支持
+
+| 能力类型 | 支持协议 / 服务 | 说明 |
+| --- | --- | --- |
+| **推理与编剧** | OpenAI-compatible（Chat Completions / Responses / DashScope） | 支持视觉多模态读图与结构化 JSON 输出，自动适配推理模型 `thinkingLevel` |
+| **文生图 / 参考生图** | OpenAI-compatible Images、Google Gemini 原生生图（Nano Banana） | 支持多图参考、1K/2K/4K/8K 及 NB3 原生透明底 |
+| **图生视频** | 火山方舟（Volcengine Ark · Seedance `videoProtocol: "ark"`） | 异步任务提交 + 远端任务 ID 断点续询 + MP4 本地落盘与 HTTP 206 流式播放 |
+| **AI 图层分割** | fal.ai SAM 3、自部署 Grounded-SAM、Seedream Layerize、Gemini Layerize、Gitee AI SAM 3 | 输出逐层透明 PNG、ZIP 与可编辑 PSD 文件 |
+| **受控联网研究** | Brave、Tavily、自部署 SearXNG | 按优先级串行回退，仅作视觉方向参考，不写入商品真值 |
+
+---
 
 ## 快速开始
 
-### 方式一：Docker Compose（推荐直接使用）
+### 方式一：Docker Compose（推荐）
 
-Docker Compose 会启动 Redis、API 和 Worker，并由 API 直接托管前端静态资源，**只需暴露一个端口（`8787`）**。
-
-1. 复制环境变量模板并生成 32 字节 Base64 主密钥：
+Docker Compose 会自动启动 Redis、API 和 Worker，并由 API 直接托管前端构建产物，**仅需暴露 `8787` 端口**。
 
 ```bash
+# 1. 复制环境变量模板
 cp .env.example .env
+
+# 2. 生成 32 字节 Base64 主密钥，填入 .env 中的主密钥字段（切勿提交 .env）
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-```
 
-2. 将输出填入 `.env` 中的 `ECOMGEN_MASTER_KEY`（不要提交 `.env`），然后启动：
-
-```bash
+# 3. 构建并后台启动
 docker compose up -d --build
 ```
 
-启动后访问 `http://127.0.0.1:8787` 即可使用（部署至服务器时建议前置 Nginx / Caddy 反代并启用 HTTPS）。查看日志或停止：
-
-```bash
-docker compose logs -f api worker
-docker compose down
-```
+启动后浏览器访问 `http://127.0.0.1:8787`，在右上角 **「设置」** 中配置至少一个推理模型与生图模型（如需视频生成，再添加「视频 · 火山方舟（Seedance）」模型）即可开始使用。
 
 ### 方式二：本地开发
 
-**环境要求**：Node.js 22+、pnpm 11（仓库锁定 `11.19.0`）、Redis 6.2+（或本地 Redis 7 容器），以及至少一个可用的推理与生图 Provider。
-
-1. 安装依赖并准备 `.env`：
+**环境要求**：Node.js `22+`、pnpm `11`、Redis `6.2+`（本地或容器均可）。
 
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env
+cp .env.example .env   # 按上文写入 32 字节 Base64 主密钥
+pnpm dev               # 同时拉起 API (8787) / Worker / Web (5173)
 ```
 
-按上文方法生成 `ECOMGEN_MASTER_KEY` 写入 `.env`。默认数据目录为 `./data`，Redis 地址为 `redis://127.0.0.1:6379`。
+<details>
+<summary><strong>展开查看分终端启动与 Provider 配置说明</strong></summary>
 
-2. 启动服务（先确保 Redis 已运行）：
-
+分终端启动：
 ```bash
-pnpm dev
+pnpm dev:api       # Fastify API: http://127.0.0.1:8787
+pnpm dev:worker    # BullMQ Worker
+pnpm dev:web       # Vite 前端工作台: http://localhost:5173
 ```
 
-或在三个终端分别启动：
+Provider 配置提示：
+- **火山方舟视频（Seedance）**：在设置中模型类型选「视频 · 火山方舟（Seedance）」，Base URL 填写 `https://ark.cn-beijing.volces.com/api/v3`，填入 API Key 与对应 Endpoint / Model ID。
+- **Google Gemini 原生生图**：Base URL 填 `https://generativelanguage.googleapis.com/v1beta`（或兼容中转），模型类型选 `gemini`。
+- **前后端分离部署**：构建前端前设置 `VITE_API_BASE_URL` 指向 API 地址，并在服务端 `.env` 配置 CORS 允许白名单。
 
-```bash
-pnpm dev:api       # http://127.0.0.1:8787
-pnpm dev:worker    # 就绪后输出 "ecomgen worker ready"
-pnpm dev:web       # Vite 开发服务器，通常为 http://127.0.0.1:5173
-```
+</details>
 
-> **前后端分离部署提示**：若单独托管前端，`VITE_API_BASE_URL` 是**构建期**变量，需在 `pnpm --filter @ecomgen/web build` 前设为浏览器可达的 API 地址（如 `https://api.example.com/api/v1`），同时在后端设置 `ECOMGEN_CORS_ORIGINS` 白名单。同源托管（Docker Compose 或本地 Vite 代理）无需设置。
+---
 
-### Provider 配置要点
+## 项目结构与路由
 
-进入工作台右上角设置抽屉即可配置模型与搜索源：
-
-- **OpenAI-compatible Images**：填写兼容 `/images/generations` 与 `/images/edits` 的 Base URL 与模型 ID。
-- **Google Gemini 原生生图（Nano Banana）**：Base URL 填 `https://generativelanguage.googleapis.com/v1beta`（或透传该协议的中转地址），生图 API 类型选 `gemini`。模型 ID 如 `gemini-nano-banana-3`（支持 1K/2K/4K/8K 与原生透明底）、`gemini-nano-banana-2.1`、`gemini-3-pro-image`、`gemini-2.5-flash-image`。参考图以内联方式发送；NB3 起支持参数级透明底（`background: transparent` 自动输出 RGBA PNG），更早模型无 alpha。由于协议不支持 OpenAI 式蒙版，局部蒙版重绘与画布外扩会按能力检查显式拒绝。
-- **Gemini 图层分解（Nano Banana 3）**：分割协议选 `gemini_layerize`，一次请求把整图拆成补绘背景 + 多张透明前景层（元素像素仍取自原图，模型只决定选区）。需上游透传多图输出：官方 API 可用；**部分中转只返回单图，不支持图层分解**（其透明底、8K 与生图编辑可能正常），接入前请先确认上游是否透传多 part 图像。
-- **图像分割与联网搜索**：按需配置分割 Provider（用于 AI 分层）与搜索源（按数值优先级串行回退）。
-
-## 界面导航
-
-| 路由 | 页面 | 用途 |
-| --- | --- | --- |
-| `/` | 项目画廊 | 新建、归档、恢复与删除项目，进入各功能工作台与设置 |
-| `/projects/:projectId` | 项目工作台 | 配置 → 分镜 → 结果三阶段，完成素材、规划、生图、编辑、分层与导出 |
-| `/library` | 全局资产库 | 跨项目浏览与复用素材、生成结果和分层文件 |
-| `/models` | 模特库 | 创建模特身份，用选角任务生成一致的定妆照与场景图 |
-| `/patterns` | 花型工坊 | 管理正式花型资产、提取/衍生、验缝、规格包与 Listing 文案 |
-| `/patterns/:patternId` | 花型工作区 | 预览原图/平铺/规格包、运行成包流水线、查看版本血缘 |
-| `/pattern-drafts` | 花型草稿列表 | 管理尚未定稿的花型创作草稿 |
-| `/pattern-drafts/:draftId` | AI 起稿工作台 | 多参考图起稿、候选对比、整图/选区改稿、去底与定稿入库 |
-| `/suite-forge` | 套图工坊 | 上传爆款参考套图，反推为可复用套图模板 |
-
-## 技术栈与项目结构
-
-| 层 | 主要技术 |
-| --- | --- |
-| Web | React 19、Vite 6、Ant Design 6、React Router 7、TanStack Query 5、Motion、openapi-fetch、ag-psd、fflate |
-| API | Fastify 5、TypeBox、SQLite（better-sqlite3）、SSE、multipart、Sharp |
-| Worker | BullMQ、Redis、Sharp、Archiver、ag-psd |
-| Agent | `@earendil-works/pi-agent-core`、`@earendil-works/pi-ai` |
-| 工程 | TypeScript ESM、pnpm workspace、Vitest、OpenAPI 3.1 |
+<details>
+<summary><strong>展开查看 Monorepo 目录结构与完整路由表</strong></summary>
 
 ```text
 apps/
-  api/              Fastify API、文件上传、Provider 配置与 SSE
-  web/              React + Vite 桌面优先工作台
-  worker/           BullMQ 消费者、规划/生图/编辑/分层/花型/导出执行器
+  api/              Fastify 5 API、canvas-jobs 路由、HTTP 206 视频流、Provider 配置与 SSE
+  web/              React 19 + Vite 工作台、节点画布引擎（canvasGraph / canvasRunner）与多视图同步
+  worker/           BullMQ 消费者、多模态画布执行器（job-canvas）与生图/编辑/分层/花型执行器
 packages/
-  agent/            Pi Agent 运行时、只读业务工具与 Prompt 改写
-  contracts/        跨应用领域类型与 TypeBox 契约真相源
-  core/             SQLite 持久化、本地存储、密钥加密、指纹与流水线状态机
-  ecom-skill/       内置 25 种电商图片模板与执行画像
-  ecom-suite/       内置 1,173 套套图与 24/169 类目分类
-  ecom-suite-forge/ 套图工坊系统提示与反推工作流规范
-  jobs/             Redis、BullMQ 队列与项目事件总线
-  providers/        OpenAI-compatible / Gemini / 分割 Provider 适配与探测
-openapi.yaml        API 契约（由 packages/contracts 生成）
+  agent/            Pi Agent 运行时（runtime）、只读业务工具沙箱（tools）与多模态编剧（canvas-script）
+  contracts/        TypeBox 跨应用领域契约唯一真相源与模型能力画像
+  core/             SQLite 仓储、本地存储、SecretBox 密钥加密、请求指纹与状态机
+  ecom-skill/       25 种商业视觉模板目录与执行画像
+  ecom-suite/       1,173 套分镜套图库与类目索引
+  ecom-suite-forge/ 套图反推系统提示与工作流规范
+  jobs/             Redis 连接、BullMQ 队列定义与项目级 Pub/Sub 事件总线
+  providers/        OpenAI-compatible / Gemini / 分割 Provider 适配器与连通性探测
+openapi.yaml        由 packages/contracts 自动生成的 OpenAPI 3.1 契约
 ```
 
-## 常用命令
+| 路由 | 页面 | 功能 |
+| --- | --- | --- |
+| `/` | 项目画廊 | 首页入口、快速新建视频/套图项目、项目归档与管理 |
+| `/projects/:projectId?mode=tvc` | 视频节点画布工作台 | 节点画布 → 镜头与画面 → 成片导出三步全链路 |
+| `/projects/:projectId?mode=kv` | 电商套图工作台 | 配置 → 分镜 → 结果，支持局部重绘、AI 分层与打包导出 |
+| `/ads/analysis` · `/ads/recommendation` | 素材分析与投放推荐 | 画面/卖点/口播拆解标注、平台对照测试与预算分配 |
+| `/models` | 模特库 | 模特身份档案与多姿态一致定妆照生成，供画布直接选角 |
+| `/library` | 全局资产库 | 跨项目浏览与复用原图、生成图与分层文件 |
+| `/suite-forge` | 套图工坊 | 上传参考套图反推风格锁与可复用分镜模板 |
+| `/patterns` · `/pattern-drafts` | 花型工坊（POD） | 多参考图起稿、去底、本地验缝与 300DPI 成包流水线 |
+
+</details>
+
+---
+
+## 常用工程命令
 
 ```bash
-pnpm test:affected     # 改动包及其依赖方测试（日常默认入口）
-pnpm build:affected    # 改动包及其上游依赖构建
-pnpm test:e2e:mock     # 运行 Mock API/Worker 全链路验收
+pnpm test:affected     # 仅测试改动包及其依赖方（日常默认）
+pnpm build:affected    # 构建改动包及其上游依赖
+pnpm test              # 运行全仓库 Vitest 单元测试与交互回归测试
+pnpm test:e2e:mock     # 运行 Mock API/Worker 全链路端到端验收
 pnpm gen:openapi       # 从 packages/contracts 重新生成 OpenAPI 契约
-pnpm verify-contracts  # 校验 OpenAPI 与生成物一致性
-pnpm build             # 全量构建全部 workspace 包
-pnpm test              # 运行全部 Vitest 测试
+pnpm verify-contracts  # 校验 OpenAPI 契约与生成代码一致性
+pnpm build             # 全量构建全部 workspace 子包
 ```
 
-延伸文档：
-- 运行时架构与不变量：[`ARCHITECTURE.md`](./ARCHITECTURE.md)
-- Pi Agent 适配层：[`packages/agent/README.md`](./packages/agent/README.md)
-- Worker 任务执行器：[`apps/worker/README.md`](./apps/worker/README.md)
-- Web 工作台前端：[`apps/web/README.md`](./apps/web/README.md)
+延伸文档：[`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
 
-## 致谢与上游来源
+---
 
-- 感谢 [Pi](https://github.com/badlogic/pi-mono) 提供 Agent 运行时基础能力。
-- 感谢 [liangdabiao/ecom-details-image](https://github.com/liangdabiao/ecom-details-image) 提供电商图片模板与视觉规范参考；上游模板已固定版本内置于 `packages/ecom-skill`，来源与改造边界见 [`packages/ecom-skill/UPSTREAM.md`](./packages/ecom-skill/UPSTREAM.md)，套图工坊来源见 [`packages/ecom-suite-forge/UPSTREAM.md`](./packages/ecom-suite-forge/UPSTREAM.md)。
-- 感谢 [LINUX DO](https://linux.do) 社区各位朋友在开发过程中的支持与反馈。
+## 致谢
+
+感谢以下优秀开源项目为 FramePilot 提供的底层基础设施支持：
+[Pi Agent Core](https://github.com/badlogic/pi-mono) · [React](https://react.dev) · [Fastify](https://fastify.dev) · [BullMQ](https://docs.bullmq.io) · [TypeBox](https://github.com/sinclairzx81/typebox) · [Ant Design](https://ant.design) · [Sharp](https://sharp.pixelplumbing.com)
