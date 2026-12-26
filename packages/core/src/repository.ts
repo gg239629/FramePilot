@@ -1,4 +1,6 @@
 import type { SqliteDatabase } from "./database.js";
+import type { CanvasJobInput } from "@ecomgen/contracts";
+import type { LocalAssetStore } from "./files.js";
 import { AssetRepository, type AssetRecord } from "./repositories/assetRepository.js";
 import {
   EditSessionRepository,
@@ -250,6 +252,22 @@ export class EcomRepository {
   // ---- assets ----
   public listAssets(projectId: string): AssetRecord[] { return this.assets.listAssets(projectId); }
   public getAsset(id: string): AssetRecord | undefined { return this.assets.getAsset(id); }
+
+  public canvasReferencePath(projectId: string, reference: NonNullable<CanvasJobInput["references"]>[number] | NonNullable<CanvasJobInput["source"]>, storage: LocalAssetStore) {
+    const { kind, id } = reference;
+    if (kind === "portrait") return this.getModelPortrait(id)?.storagePath;
+    if (kind === "face") return this.getModel(id)?.referenceFacePath ?? undefined;
+    if (kind === "canvas") {
+      const job = this.getJob(id);
+      if (job?.projectId === projectId && job.type === "CANVAS" && job.status === "SUCCEEDED" && job.input.kind === "image") {
+        return storage.canvasPath(projectId, id, "image");
+      }
+      return;
+    }
+    const image = kind === "asset" ? this.getAsset(id) : this.getOutput(id);
+    if (image?.projectId !== projectId || ("mimeType" in image && !image.mimeType.startsWith("image/"))) return;
+    return image.storagePath;
+  }
   public createAsset(input: Parameters<AssetRepository["createAsset"]>[0]): AssetRecord { return this.assets.createAsset(input); }
   public deleteAsset(id: string): AssetRecord | undefined { return this.assets.deleteAsset(id); }
 

@@ -59,7 +59,7 @@ export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: Proje
   return (
     <article className={styles.card}>
       <div className={styles.cover}>
-        <Link to={`/projects/${project.id}?view=setup`} className={styles.coverLink} aria-hidden tabIndex={-1} />
+        <Link to={`/projects/${project.id}`} className={styles.coverLink} aria-hidden tabIndex={-1} />
         {heroUrl ? (
           <img
             src={heroUrl}
@@ -128,7 +128,7 @@ export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: Proje
           </Dropdown>
         ) : null}
       </div>
-      <Link to={`/projects/${project.id}?view=setup`} className={styles.bodyLink}>
+      <Link to={`/projects/${project.id}`} className={styles.bodyLink}>
         <div className={styles.body}>
         {project.category ? <p className={styles.category}>{project.category}</p> : null}
         <h2 className={styles.name}>{project.name}</h2>

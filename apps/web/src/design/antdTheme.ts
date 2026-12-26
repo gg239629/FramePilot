@@ -21,12 +21,12 @@ import { theme, type ThemeConfig } from "antd";
 
 /** 与 tokens.css 一一对应的字面量；antdTheme.test.ts 会校验它们没有漂移。 */
 const BRAND = {
-  accent: "#d9a441",
-  accentHover: "#e4b45a",
-  accentActive: "#c2902f",
-  accentSubtle: "rgba(217, 164, 65, 0.12)",
-  accentSubtleHover: "rgba(217, 164, 65, 0.2)",
-  accentLine: "rgba(217, 164, 65, 0.4)",
+  accent: "#ff7955",
+  accentHover: "#ff9777",
+  accentActive: "#ef6748",
+  accentSubtle: "rgba(255, 121, 85, 0.12)",
+  accentSubtleHover: "rgba(255, 121, 85, 0.2)",
+  accentLine: "rgba(255, 121, 85, 0.4)",
   success: "#5fa87c",
   warning: "#d98e41",
   danger: "#d95f4e",
@@ -99,7 +99,7 @@ export const antdTheme: ThemeConfig = {
   components: {
     Button: {
       primaryShadow: "none",
-      // 琥珀底配深字才达标；默认取 colorTextLightSolid（白字），对比度约 2:1
+      // 主按钮使用深色文字，保持对比度。
       primaryColor: BRAND.bgBase,
       dangerColor: "#ffffff",
       textHoverBg: "var(--bg-3)",

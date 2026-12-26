@@ -12,10 +12,11 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
   flex: 1;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 7px 10px;
   border: 0;
   background: transparent;
   color: var(--text-3);

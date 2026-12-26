@@ -3,6 +3,39 @@ import { AssetRole, CompositePolicy, CopywritingTarget, EcomSuiteOrigin, EditExe
 import { SEGMENTATION_PROTOCOLS } from "./segmentation.js";
 import { schemaRef } from "./ref.js";
 
+export const CanvasJobInput = Type.Object({
+  kind: Type.Union([Type.Literal("script"), Type.Literal("image"), Type.Literal("video")]),
+  providerId: Type.String({ format: "uuid" }),
+  modelId: Type.String({ minLength: 1, maxLength: 256 }),
+  prompt: Type.String({ minLength: 1, maxLength: 16000, pattern: "\\S" }),
+  ratio: Type.Union([Type.Literal("9:16"), Type.Literal("16:9"), Type.Literal("1:1")]),
+  duration: Type.Integer({ minimum: 1, maximum: 60 }),
+  platform: Type.String({ maxLength: 40 }),
+  references: Type.Optional(Type.Array(Type.Object({
+    kind: Type.Union([Type.Literal("asset"), Type.Literal("output"), Type.Literal("canvas"), Type.Literal("portrait"), Type.Literal("face")]),
+    id: Type.String({ format: "uuid" }),
+    role: Type.Union([Type.Literal("actor"), Type.Literal("product"), Type.Literal("scene")]),
+    description: Type.String({ maxLength: 2000 }),
+  }, { additionalProperties: false }), { minItems: 1, maxItems: 6 })),
+  source: Type.Optional(Type.Object({
+    kind: Type.Union([Type.Literal("asset"), Type.Literal("output"), Type.Literal("canvas")]),
+    id: Type.String({ format: "uuid" }),
+  }, { additionalProperties: false })),
+  runId: Type.String({ format: "uuid" }),
+}, { additionalProperties: false, $id: "#/components/schemas/CanvasJobInput" });
+export type CanvasJobInput = Static<typeof CanvasJobInput>;
+
+export const CanvasScript = Type.Object({
+  summary: Type.String({ minLength: 1, maxLength: 1000 }),
+  shots: Type.Array(Type.Object({
+    visual: Type.String({ minLength: 1, maxLength: 2000 }),
+    motion: Type.String({ minLength: 1, maxLength: 1000 }),
+    dialogue: Type.String({ maxLength: 500 }),
+    seconds: Type.Integer({ minimum: 1, maximum: 15 }),
+  }, { additionalProperties: false }), { minItems: 1, maxItems: 15 }),
+}, { additionalProperties: false, $id: "#/components/schemas/CanvasScript" });
+export type CanvasScript = Static<typeof CanvasScript>;
+
 // 分割协议枚举从能力注册表派生：新增协议只改 segmentation.ts，这里自动跟上。
 const segmentationProtocolSchema = (description: string) => Type.Union(SEGMENTATION_PROTOCOLS.map((protocol) => Type.Literal(protocol)), { description });
 
@@ -76,7 +109,7 @@ export type JobProgressDetail = Static<typeof JobProgressDetail>;
 export const Job = Type.Object({ id: Type.String({ format: "uuid" }), type: schemaRef(JobType), status: Type.Union([Type.Literal("QUEUED"), Type.Literal("RUNNING"), Type.Literal("SUCCEEDED"), Type.Literal("FAILED"), Type.Literal("CANCELLED")]), progress: Type.Integer({ minimum: 0, maximum: 100 }), retryable: Type.Boolean(), requestFingerprint: Type.Optional(Type.Union([Type.String(), Type.Null()])), providerId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), modelId: Type.Optional(Type.Union([Type.String(), Type.Null()])), estimatedCost: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])), actualCost: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])), cancelRequested: Type.Optional(Type.Boolean()), error: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])), progressDetail: Type.Optional(Type.Union([schemaRef(JobProgressDetail), Type.Null()])), createdAt: Type.String({ format: "date-time" }), updatedAt: Type.Optional(Type.String({ format: "date-time" })) }, { $id: "#/components/schemas/Job" });
 export type Job = Static<typeof Job>;
 
-export const ModelCapability = Type.Object({ id: Type.String(), supportsVision: Type.Boolean(), supportsThinking: Type.Boolean(), supportsTools: Type.Boolean(), supportsStructuredOutput: Type.Boolean(), imageApiKind: Type.Optional(Type.Union([Type.Literal("openai_images"), Type.Literal("gemini"), Type.Literal("custom"), Type.Null()])),   segmentationProtocol: Type.Optional(segmentationProtocolSchema("Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.")) }, { $id: "#/components/schemas/ModelCapability" });
+export const ModelCapability = Type.Object({ id: Type.String(), supportsVision: Type.Boolean(), supportsThinking: Type.Boolean(), supportsTools: Type.Boolean(), supportsStructuredOutput: Type.Boolean(), imageApiKind: Type.Optional(Type.Union([Type.Literal("openai_images"), Type.Literal("gemini"), Type.Literal("custom"), Type.Null()])),   videoProtocol: Type.Optional(Type.Literal("ark")), segmentationProtocol: Type.Optional(segmentationProtocolSchema("Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.")) }, { $id: "#/components/schemas/ModelCapability" });
 export type ModelCapability = Static<typeof ModelCapability>;
 
 export const Output = Type.Object({ id: Type.String({ format: "uuid" }), storyboardItemId: Type.String({ format: "uuid" }), jobId: Type.String({ format: "uuid" }), hash: Type.String({ description: "Content hash of the image; addresses the 512px webp thumbnail at GET /files/thumbnails/{hash}." }), candidateIndex: Type.Optional(Type.Integer({ minimum: 1 })), generationSnapshot: Type.Optional(Type.Union([Type.Object({ providerId: Type.Optional(Type.String({ format: "uuid" })), modelId: Type.Optional(Type.String()), resolution: Type.Optional(schemaRef(ImageResolution)), aspectRatio: Type.Optional(schemaRef(ImageAspectRatio)), size: Type.Optional(Type.String()), quality: Type.Optional(schemaRef(ImageQuality, { description: "本次请求实际下发的质量档位；不消费该参数的模型为空。" })), outputFormat: Type.Optional(schemaRef(ImageOutputFormat, { description: "本次请求实际请求的图片格式；不消费该参数的模型为空。" })), candidateIndex: Type.Optional(Type.Integer({ minimum: 1 })), revision: Type.Optional(Type.String()) }), Type.Null()])), url: Type.Optional(Type.String()), storagePath: Type.Optional(Type.String()), parentOutputId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), rootOutputId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), editSessionId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), editTurnId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), generationBatchId: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])), createdAt: Type.String({ format: "date-time" }) }, { $id: "#/components/schemas/Output" });

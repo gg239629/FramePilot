@@ -1,36 +1,68 @@
 import { motion } from "motion/react";
 
-import { VIEW_META, VIEWS, type WorkbenchView } from "../lib/stages";
+import {
+  TVC_VIEWS,
+  TVC_VIEW_META,
+  VIEW_META,
+  VIEWS,
+  type TvcWorkbenchView,
+  type WorkbenchView,
+} from "../lib/stages";
 import styles from "./StageBar.module.css";
 
-interface Props {
+interface KvProps {
+  mode?: "kv";
   current: WorkbenchView;
   completed: ReadonlySet<WorkbenchView>;
   onChange: (view: WorkbenchView) => void;
 }
 
-export function StageBar({ current, completed, onChange }: Props) {
+interface TvcProps {
+  mode: "tvc";
+  current: TvcWorkbenchView;
+  completed: ReadonlySet<TvcWorkbenchView>;
+  onChange: (view: TvcWorkbenchView) => void;
+}
+
+type Props = KvProps | TvcProps;
+
+export function StageBar(props: Props) {
+  const steps =
+    props.mode === "tvc"
+      ? TVC_VIEWS.map((view) => ({
+          key: view,
+          index: TVC_VIEW_META[view].index,
+          label: TVC_VIEW_META[view].label,
+          active: view === props.current,
+          done: props.completed.has(view),
+          onSelect: () => props.onChange(view),
+        }))
+      : VIEWS.map((view) => ({
+          key: view,
+          index: VIEW_META[view].index,
+          label: VIEW_META[view].label,
+          active: view === props.current,
+          done: props.completed.has(view),
+          onSelect: () => props.onChange(view),
+        }));
+
   return (
     <nav className={styles.bar} aria-label="工作阶段">
-      {VIEWS.map((view) => {
-        const active = view === current;
-        const done = completed.has(view);
-        return (
-          <button
-            key={view}
-            type="button"
-            className={styles.item}
-            data-active={active}
-            data-done={done}
-            aria-current={active ? "step" : undefined}
-            onClick={() => onChange(view)}
-          >
-            {active ? <motion.span layoutId="stage-indicator" className={styles.indicator} /> : null}
-            <span className={styles.index}>{VIEW_META[view].index + 1}</span>
-            <span className={styles.label}>{VIEW_META[view].label}</span>
-          </button>
-        );
-      })}
+      {steps.map((step) => (
+        <button
+          key={step.key}
+          type="button"
+          className={styles.item}
+          data-active={step.active}
+          data-done={step.done}
+          aria-current={step.active ? "step" : undefined}
+          onClick={step.onSelect}
+        >
+          {step.active ? <motion.span layoutId="stage-indicator" className={styles.indicator} /> : null}
+          <span className={styles.index}>{step.index + 1}</span>
+          <span className={styles.label}>{step.label}</span>
+        </button>
+      ))}
     </nav>
   );
 }

@@ -712,6 +712,61 @@ paths:
                 $ref: "#/components/schemas/ApplyPlanningConfigSnapshotResult"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/canvas-jobs:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: createCanvasJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CanvasJobInput"
+      responses:
+        "202":
+          description: Canvas job queued or reused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "422":
+          $ref: "#/components/responses/CapabilityUnsupported"
+  /canvas-jobs/{jobId}/script:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    get:
+      operationId: getCanvasScript
+      responses:
+        "200":
+          description: Generated script.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasScript"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /files/canvas/{jobId}:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    get:
+      operationId: getCanvasMedia
+      responses:
+        "200":
+          description: Generated image or video.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
   /projects/{projectId}/copywriting-jobs:
     parameters:
       - $ref: "#/components/parameters/ProjectId"

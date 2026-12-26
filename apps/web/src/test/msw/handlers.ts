@@ -122,6 +122,8 @@ export const LIBRARY_ITEM_FIXTURE = {
 export const handlers = [
   http.get("http://127.0.0.1:8787/health", () => HttpResponse.json({ status: "ok", webResearchAvailable: true })),
 
+  http.get(`${BASE}/models`, () => HttpResponse.json({ items: [], nextCursor: null })),
+
   http.get(`${BASE}/providers`, () =>
     HttpResponse.json({ items: [PROVIDER_FIXTURE], nextCursor: null }),
   ),

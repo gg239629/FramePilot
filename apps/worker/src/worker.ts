@@ -6,6 +6,7 @@ import { ProviderError } from "@ecomgen/providers";
 import { VisionDerivativeCache } from "./vision-cache.js";
 import { createWorkerContext, JobCancelled, projectIdFor, startJobCancellation, type WorkerContext } from "./context.js";
 import { executePlan } from "./job-plan.js";
+import { executeCanvas } from "./job-canvas.js";
 import { executeCopywriting } from "./job-copywrite.js";
 import { executeSuiteForge } from "./job-suite-forge.js";
 import { executeModelCast } from "./job-model-cast.js";
@@ -52,7 +53,8 @@ const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
   await ctx.updateJob(job, { status: "RUNNING", progress: 5, error: null });
   const cancellation = startJobCancellation(repository, job);
   try {
-    if (queueJob.data.kind === "plan") await executePlan(ctx, job);
+    if (queueJob.data.kind === "canvas") await executeCanvas(ctx, job, cancellation.signal);
+    else if (queueJob.data.kind === "plan") await executePlan(ctx, job);
     else if (queueJob.data.kind === "copywrite") await executeCopywriting(ctx, job);
     else if (queueJob.data.kind === "generate") await executeGeneration(ctx, job, cancellation.signal);
     else if (queueJob.data.kind === "edit_plan") await executeEditPlan(ctx, job);

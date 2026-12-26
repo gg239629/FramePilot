@@ -450,6 +450,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/canvas-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createCanvasJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/canvas-jobs/{jobId}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCanvasScript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/files/canvas/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCanvasMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/copywriting-jobs": {
         parameters: {
             query?: never;
@@ -1785,7 +1839,7 @@ export interface components {
         /** @enum {string} */
         CopywritingTarget: "PRODUCT_DESCRIPTION" | "PLANNING_INSTRUCTION" | "LISTING";
         /** @enum {string} */
-        JobType: "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
+        JobType: "CANVAS" | "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
         /** @enum {string} */
         JobStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
         /** @enum {string} */
@@ -1827,6 +1881,8 @@ export interface components {
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
+            /** @constant */
+            videoProtocol?: "ark";
             /**
              * @description Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
              * @enum {string}
@@ -1841,6 +1897,8 @@ export interface components {
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
+            /** @constant */
+            videoProtocol?: "ark";
             /**
              * @description Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
              * @enum {string}
@@ -1867,6 +1925,44 @@ export interface components {
         AssetList: {
             items: components["schemas"]["Asset"][];
             nextCursor: string | null;
+        };
+        CanvasJobInput: {
+            /** @enum {string} */
+            kind: "script" | "image" | "video";
+            /** Format: uuid */
+            providerId: string;
+            modelId: string;
+            prompt: string;
+            /** @enum {string} */
+            ratio: "9:16" | "16:9" | "1:1";
+            duration: number;
+            platform: string;
+            references?: {
+                /** @enum {string} */
+                kind: "asset" | "output" | "canvas" | "portrait" | "face";
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                role: "actor" | "product" | "scene";
+                description: string;
+            }[];
+            source?: {
+                /** @enum {string} */
+                kind: "asset" | "output" | "canvas";
+                /** Format: uuid */
+                id: string;
+            };
+            /** Format: uuid */
+            runId: string;
+        };
+        CanvasScript: {
+            summary: string;
+            shots: {
+                visual: string;
+                motion: string;
+                dialogue: string;
+                seconds: number;
+            }[];
         };
         CopywritingResult: {
             /** Format: uuid */
@@ -2325,6 +2421,8 @@ export interface components {
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
             imageApiKind?: "openai_images" | "gemini" | "custom" | null;
+            /** @constant */
+            videoProtocol?: "ark";
             /**
              * @description Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.
              * @enum {string}
@@ -4693,6 +4791,81 @@ export interface operations {
                 };
             };
             409: components["responses"]["Conflict"];
+        };
+    };
+    createCanvasJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanvasJobInput"];
+            };
+        };
+        responses: {
+            /** @description Canvas job queued or reused. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            422: components["responses"]["CapabilityUnsupported"];
+        };
+    };
+    getCanvasScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Generated script. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasScript"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCanvasMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Generated image or video. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "video/mp4": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     createCopywritingJob: {

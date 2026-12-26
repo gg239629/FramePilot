@@ -28,7 +28,7 @@ interface ModelFormRow {
   supportsTools: boolean;
   supportsStructuredOutput: boolean;
   /** 表单哨兵值："" 表示推理模型；生图 kind 提交为 imageApiKind，分割 kind 提交为 segmentationProtocol */
-  kind: "" | ImageApiKindValue | SegmentationKindValue;
+  kind: "" | "ark" | ImageApiKindValue | SegmentationKindValue;
 }
 
 interface ProviderFormValues {
@@ -79,7 +79,7 @@ function toModelCapability(row: ModelFormRow): ModelCapability {
     supportsTools: Boolean(row.supportsTools),
     supportsStructuredOutput: Boolean(row.supportsStructuredOutput),
     // 分割与生图互斥：分割 kind 提交为 segmentationProtocol，其余按 imageApiKind
-    ...(isSegmentationKind(row.kind)
+    ...(row.kind === "ark" ? { imageApiKind: null, videoProtocol: "ark" as const } : isSegmentationKind(row.kind)
       ? { imageApiKind: null, segmentationProtocol: row.kind }
       : { imageApiKind: row.kind === "" ? null : row.kind }),
   };
@@ -119,7 +119,7 @@ export function ProviderFormView({ view, onDone }: Props) {
         supportsThinking: m.supportsThinking,
         supportsTools: m.supportsTools,
         supportsStructuredOutput: m.supportsStructuredOutput,
-        kind: m.segmentationProtocol ?? m.imageApiKind ?? "",
+        kind: m.videoProtocol ?? m.segmentationProtocol ?? m.imageApiKind ?? "",
       })),
     }
     : { name: "", baseUrl: "", reasoningProtocol: "openai", apiKey: "", models: [EMPTY_MODEL_ROW] };
@@ -166,7 +166,7 @@ export function ProviderFormView({ view, onDone }: Props) {
       return;
     }
     const persisted = editing.models.find((model) => model.id === row.id.trim());
-    if (!persisted || (persisted.segmentationProtocol ?? persisted.imageApiKind ?? "") !== row.kind) {
+    if (!persisted || (persisted.videoProtocol ?? persisted.segmentationProtocol ?? persisted.imageApiKind ?? "") !== row.kind) {
       notification.warning({ title: "请先保存模型，再测试连通性" });
       return;
     }
@@ -389,7 +389,7 @@ export function ProviderFormView({ view, onDone }: Props) {
             {fields.map((field, index) => {
               const testRow = connectionChanged ? undefined : testRows[index];
               const kind = modelKinds[field.key] ?? models?.[field.name]?.kind ?? "";
-              const persisted = Boolean(editing && editing.models.some((model) => model.id === (models?.[field.name]?.id ?? "").trim() && (model.segmentationProtocol ?? model.imageApiKind ?? "") === kind));
+              const persisted = Boolean(editing && editing.models.some((model) => model.id === (models?.[field.name]?.id ?? "").trim() && (model.videoProtocol ?? model.segmentationProtocol ?? model.imageApiKind ?? "") === kind));
               return (
                 <div key={field.key} className={styles.modelRow}>
                   <div className={styles.modelRowMain}>
@@ -409,6 +409,7 @@ export function ProviderFormView({ view, onDone }: Props) {
                         onChange={(value: ModelFormRow["kind"]) => setModelKinds((current) => ({ ...current, [field.key]: value }))}
                         options={[
                           { value: "", label: "无（推理）" },
+                          { value: "ark", label: "视频 · 火山方舟（Seedance）" },
                           {
                             label: "生图",
                             options: [
@@ -424,11 +425,11 @@ export function ProviderFormView({ view, onDone }: Props) {
                         ]}
                       />
                     </Form.Item>
-                    <Tooltip title={persisted && !connectionChanged ? "仅检测连通性，不消耗生图额度" : "保存后可测试"}>
+                    <Tooltip title={kind === "ark" ? "视频模型在画布中运行，Base URL 请填写 https://ark.cn-beijing.volces.com/api/v3" : persisted && !connectionChanged ? "仅检测连通性，不消耗生图额度" : "保存后可测试"}>
                       <Button
                         size="small"
                         icon={<PlugZap size={14} strokeWidth={1.75} />}
-                        disabled={!persisted || connectionChanged}
+                        disabled={!persisted || connectionChanged || kind === "ark"}
                         loading={testRow?.state === "loading"}
                         onClick={() => void runTest(index)}
                       >

@@ -30,6 +30,7 @@ import {
   type PatternDraft,
 } from "../../api/hooks/usePatternDrafts";
 import { relativeTime } from "../../lib/format";
+import { AppTopbar } from "../../components/AppTopbar";
 import { BackgroundModeSelect, DRAFT_COMPOSE_TYPE_OPTIONS, ImageModelSelect, POD_REPEAT_LAYOUT_OPTIONS, TileVerdict, statusLabel } from "../patterns/shared";
 import { qk } from "../../api/queryKeys";
 import { ApiError } from "../../api/errors";
@@ -124,6 +125,7 @@ export function PatternDraftWorkspacePage() {
   const deleteCandidate = useDeleteDraftCandidate(draftId);
 
   const [local, setLocal] = useState<LocalDraft | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const localRef = useRef<LocalDraft | null>(null);
   const revisionRef = useRef(0);
   const dirtyRef = useRef(false);
@@ -489,6 +491,7 @@ export function PatternDraftWorkspacePage() {
 
   return (
     <div className={styles.ws}>
+      <AppTopbar current="drafts" settingsOpen={settingsOpen} onSettingsOpenChange={setSettingsOpen} />
       <header className={styles.top}>
         <Space size="small">
           <Button type="text" size="small" icon={<ArrowLeft size={15} />} onClick={() => navigate("/patterns")}>花型工坊</Button>

@@ -4,20 +4,53 @@ export const VIEWS = ["setup", "storyboard", "results"] as const;
 
 export type WorkbenchView = (typeof VIEWS)[number];
 
+export const TVC_VIEWS = ["canvas", "shots", "synthesis"] as const;
+
+export type TvcWorkbenchView = (typeof TVC_VIEWS)[number];
+
+export type WorkbenchMode = "kv" | "tvc";
+
 export const VIEW_META: Record<WorkbenchView, { label: string; index: number }> = {
   setup: { label: "配置", index: 0 },
   storyboard: { label: "分镜", index: 1 },
   results: { label: "结果", index: 2 },
 };
 
+export const TVC_VIEW_META: Record<TvcWorkbenchView, { label: string; index: number }> = {
+  canvas: { label: "节点画布", index: 0 },
+  shots: { label: "镜头与画面", index: 1 },
+  synthesis: { label: "成片导出", index: 2 },
+};
+
+export interface TvcStageProgress {
+  canvasReady?: boolean;
+  shotsReady?: boolean;
+  synthesisReady?: boolean;
+}
+
 export function isView(value: string | null | undefined): value is WorkbenchView {
   return typeof value === "string" && (VIEWS as readonly string[]).includes(value);
+}
+
+export function isTvcView(value: string | null | undefined): value is TvcWorkbenchView {
+  return typeof value === "string" && (TVC_VIEWS as readonly string[]).includes(value);
 }
 
 export function parseView(value: string | null | undefined, fallback: WorkbenchView): WorkbenchView {
   if (isView(value)) return value;
   if (value === "assets" || value === "plan") return "setup";
   if (value === "generate" || value === "review" || value === "export") return "results";
+  return fallback;
+}
+
+export function parseTvcView(
+  value: string | null | undefined,
+  fallback: TvcWorkbenchView = "canvas",
+): TvcWorkbenchView {
+  if (isTvcView(value)) return value;
+  if (value === "brief" || value === "shotlist") return "canvas";
+  if (value === "script" || value === "keyframes") return "shots";
+  if (value === "video") return "synthesis";
   return fallback;
 }
 
@@ -35,5 +68,13 @@ export function completedViews(detail: ProjectDetail): ReadonlySet<WorkbenchView
   if (detail.assets.length > 0) done.add("setup");
   if (detail.storyboard !== null || detail.items.length > 0) done.add("storyboard");
   if (detail.outputs.length > 0) done.add("results");
+  return done;
+}
+
+export function completedTvcViews(progress?: TvcStageProgress): ReadonlySet<TvcWorkbenchView> {
+  const done = new Set<TvcWorkbenchView>();
+  if (progress?.canvasReady) done.add("canvas");
+  if (progress?.shotsReady) done.add("shots");
+  if (progress?.synthesisReady) done.add("synthesis");
   return done;
 }

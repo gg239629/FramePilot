@@ -104,7 +104,7 @@ function ProjectRouteProbe() {
 }
 
 describe("首页 · 一键创建", () => {
-  it("点击新建项目直接 POST 默认值并跳转工作台", async () => {
+  it.each(["新建项目", "视频生成"])("点击%s后先命名，再创建项目", async (entry) => {
     const user = userEvent.setup();
     let captured: unknown;
     server.use(
@@ -121,11 +121,15 @@ describe("首页 · 一键创建", () => {
       </Routes>,
     );
 
-    await user.click(await screen.findByRole("button", { name: /新建项目/ }));
+    await user.click(await screen.findByRole("button", { name: entry }));
+    expect(captured).toBeUndefined();
+    expect(screen.getByRole("button", { name: "创建项目" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "项目名称" }), "  通勤杯  ");
+    await user.click(screen.getByRole("button", { name: "创建项目" }));
 
     await waitFor(() => {
       expect(captured).toMatchObject({
-        name: "未命名项目",
+        name: "通勤杯",
         platformTargets: [],
         targetMarket: null,
         copyLanguage: null,
@@ -153,6 +157,8 @@ describe("首页 · 一键创建", () => {
     renderWithProviders(<HomePage />);
 
     await user.click(await screen.findByRole("button", { name: /新建项目/ }));
+    await user.type(screen.getByRole("textbox", { name: "项目名称" }), "通勤杯");
+    await user.click(screen.getByRole("button", { name: "创建项目" }));
 
     expect(await screen.findByText("设置 · Provider")).toBeInTheDocument();
     expect(posted).toBe(false);

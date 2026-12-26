@@ -98,6 +98,7 @@ export function ProviderListView({ onCreate, onEdit, onSearchSources }: Props) {
                 {provider.hasApiKey ? "已配置密钥" : "未配置密钥"}
               </Tag>
               <span className={styles.metaText}>{provider.models.length} 个模型</span>
+              {provider.models.some((m) => m.videoProtocol) && <Tag>含视频模型</Tag>}
               {provider.models.some((m) => m.imageApiKind) && (
                 <Tag icon={<Images size={12} aria-hidden />}>含生图模型</Tag>
               )}

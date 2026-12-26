@@ -7,6 +7,9 @@ import { Skeleton } from "antd";
 const HomePage = lazy(() =>
   import("../features/home/HomePage").then((module) => ({ default: module.HomePage })),
 );
+const AdsPage = lazy(() =>
+  import("../features/ads/AdsPage").then((module) => ({ default: module.AdsPage })),
+);
 const WorkbenchPage = lazy(() =>
   import("../features/workbench/WorkbenchPage").then((module) => ({ default: module.WorkbenchPage })),
 );
@@ -41,6 +44,14 @@ function RouteFallback() {
 }
 
 export const router = createBrowserRouter([
+  {
+    path: "/ads/:section",
+    element: (
+      <Suspense fallback={<RouteFallback />}>
+        <AdsPage />
+      </Suspense>
+    ),
+  },
   {
     path: "/",
     element: (

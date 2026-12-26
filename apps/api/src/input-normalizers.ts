@@ -90,6 +90,8 @@ export function normalizeModels(value: unknown): ModelDefinition[] {
     const imageApiKind = entry.imageApiKind === "openai_images" || entry.imageApiKind === "gemini" || entry.imageApiKind === "custom" ? entry.imageApiKind : null;
     // 分割协议从 contracts 注册表派生；与 imageApiKind 互斥，同时声明视为输入错误而不是静默取其一
     const segmentationProtocol = isSegmentationProtocol(entry.segmentationProtocol) ? entry.segmentationProtocol : undefined;
+    const videoProtocol = entry.videoProtocol === "ark" ? "ark" as const : undefined;
+    if (videoProtocol && (imageApiKind || segmentationProtocol)) throw new ApiError(400, "VALIDATION_ERROR", "视频模型不能同时声明生图或分割协议");
     if (imageApiKind && segmentationProtocol) throw new ApiError(400, "VALIDATION_ERROR", `models[${index}] cannot declare both imageApiKind and segmentationProtocol`);
     return {
       id: readText(entry.id, `models[${index}].id`),
@@ -98,6 +100,7 @@ export function normalizeModels(value: unknown): ModelDefinition[] {
       supportsTools: Boolean(entry.supportsTools),
       supportsStructuredOutput: Boolean(entry.supportsStructuredOutput),
       imageApiKind,
+      ...(videoProtocol ? { videoProtocol } : {}),
       ...(segmentationProtocol ? { segmentationProtocol } : {}),
     };
   });

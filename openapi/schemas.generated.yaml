@@ -122,6 +122,7 @@ components:
     JobType:
       type: string
       enum:
+        - CANVAS
         - PLAN
         - COPYWRITE
         - GENERATE
@@ -288,6 +289,9 @@ components:
             - const: custom
               type: string
             - type: "null"
+        videoProtocol:
+          const: ark
+          type: string
         segmentationProtocol:
           description: Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
           type: string
@@ -332,6 +336,9 @@ components:
                 - const: custom
                   type: string
                 - type: "null"
+            videoProtocol:
+              const: ark
+              type: string
             segmentationProtocol:
               description: Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
               type: string
@@ -395,6 +402,141 @@ components:
           anyOf:
             - type: string
             - type: "null"
+    CanvasJobInput:
+      additionalProperties: false
+      type: object
+      required:
+        - kind
+        - providerId
+        - modelId
+        - prompt
+        - ratio
+        - duration
+        - platform
+        - runId
+      properties:
+        kind:
+          type: string
+          enum:
+            - script
+            - image
+            - video
+        providerId:
+          format: uuid
+          type: string
+        modelId:
+          minLength: 1
+          maxLength: 256
+          type: string
+        prompt:
+          minLength: 1
+          maxLength: 16000
+          pattern: \S
+          type: string
+        ratio:
+          type: string
+          enum:
+            - 9:16
+            - 16:9
+            - 1:1
+        duration:
+          minimum: 1
+          maximum: 60
+          type: integer
+        platform:
+          maxLength: 40
+          type: string
+        references:
+          minItems: 1
+          maxItems: 6
+          type: array
+          items:
+            additionalProperties: false
+            type: object
+            required:
+              - kind
+              - id
+              - role
+              - description
+            properties:
+              kind:
+                type: string
+                enum:
+                  - asset
+                  - output
+                  - canvas
+                  - portrait
+                  - face
+              id:
+                format: uuid
+                type: string
+              role:
+                type: string
+                enum:
+                  - actor
+                  - product
+                  - scene
+              description:
+                maxLength: 2000
+                type: string
+        source:
+          additionalProperties: false
+          type: object
+          required:
+            - kind
+            - id
+          properties:
+            kind:
+              type: string
+              enum:
+                - asset
+                - output
+                - canvas
+            id:
+              format: uuid
+              type: string
+        runId:
+          format: uuid
+          type: string
+    CanvasScript:
+      additionalProperties: false
+      type: object
+      required:
+        - summary
+        - shots
+      properties:
+        summary:
+          minLength: 1
+          maxLength: 1000
+          type: string
+        shots:
+          minItems: 1
+          maxItems: 15
+          type: array
+          items:
+            additionalProperties: false
+            type: object
+            required:
+              - visual
+              - motion
+              - dialogue
+              - seconds
+            properties:
+              visual:
+                minLength: 1
+                maxLength: 2000
+                type: string
+              motion:
+                minLength: 1
+                maxLength: 1000
+                type: string
+              dialogue:
+                maxLength: 500
+                type: string
+              seconds:
+                minimum: 1
+                maximum: 15
+                type: integer
     CopywritingResult:
       type: object
       required:
@@ -1595,6 +1737,9 @@ components:
             - const: custom
               type: string
             - type: "null"
+        videoProtocol:
+          const: ark
+          type: string
         segmentationProtocol:
           description: Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.
           type: string

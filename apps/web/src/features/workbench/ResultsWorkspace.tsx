@@ -1,5 +1,5 @@
 import { App, Button, Checkbox, Modal, Radio, Select, Tooltip } from "antd";
-import { ChevronDown, ChevronUp, Download, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Clapperboard, Download, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { exportDownloadUrl, type Output, type ProjectDetail } from "../../api/adapters/projectDetail";
@@ -25,8 +25,10 @@ const LONG_IMAGE_WIDTH_OPTIONS = [
 
 export function ResultsWorkspace({
   detail,
+  onEnterTvcWithOutputs,
 }: {
   detail: ProjectDetail;
+  onEnterTvcWithOutputs?: (selectedOutputIds: string[]) => void;
 }) {
   const { notification } = App.useApp();
   const generate = useCreateGenerationJobs(detail.id);
@@ -263,6 +265,17 @@ export function ResultsWorkspace({
         >
           打包下载 {selectedOutputIds.length > 0 ? selectedOutputIds.length : ""}
         </Button>
+        {onEnterTvcWithOutputs ? (
+          <Button
+            icon={<Clapperboard size={14} strokeWidth={1.75} />}
+            disabled={detail.outputs.length === 0}
+            onClick={() => onEnterTvcWithOutputs(selectedOutputIds)}
+          >
+            {selectedOutputIds.length > 0
+              ? `用 ${selectedOutputIds.length} 张成图生成视频`
+              : "进入视频生成"}
+          </Button>
+        ) : null}
       </div>
 
       <ReviewStage

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { EventEnvelope, JobType } from "@ecomgen/contracts";
 
 export const QUEUE_NAME = process.env.ECOMGEN_QUEUE_NAME ?? "ecomgen";
-export type EcomJobKind = "plan" | "copywrite" | "generate" | "export" | "edit_plan" | "edit_generate" | "layer_plan" | "layer_export" | "suite_forge" | "model_cast" | "pattern_extract" | "pattern_forge" | "pattern_derive" | "pattern_variant" | "pattern_tile_check" | "print_pack" | "pattern_draft_generate" | "pattern_draft_edit" | "pattern_draft_cutout" | "pattern_draft_process";
+export type EcomJobKind = "canvas" | "plan" | "copywrite" | "generate" | "export" | "edit_plan" | "edit_generate" | "layer_plan" | "layer_export" | "suite_forge" | "model_cast" | "pattern_extract" | "pattern_forge" | "pattern_derive" | "pattern_variant" | "pattern_tile_check" | "print_pack" | "pattern_draft_generate" | "pattern_draft_edit" | "pattern_draft_cutout" | "pattern_draft_process";
 export interface EcomJobPayload { jobId: string; kind: EcomJobKind; }
 
 /**
@@ -15,6 +15,7 @@ export interface EcomJobPayload { jobId: string; kind: EcomJobKind; }
  * contracts 新增 JobType 而这里漏登记时是编译错误，不是运行期静默。
  */
 const QUEUE_KIND_BY_JOB_TYPE: Record<Exclude<JobType, "EXPORT">, EcomJobKind> = {
+  CANVAS: "canvas",
   PLAN: "plan",
   COPYWRITE: "copywrite",
   GENERATE: "generate",

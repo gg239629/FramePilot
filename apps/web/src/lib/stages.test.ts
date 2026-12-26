@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ProjectDetail } from "../api/adapters/projectDetail";
-import { completedViews, deriveView, parseView } from "./stages";
+import { completedTvcViews, completedViews, deriveView, parseTvcView, parseView } from "./stages";
 
 function detail(overrides: Partial<ProjectDetail> = {}): ProjectDetail {
   return {
@@ -40,6 +40,15 @@ describe("views", () => {
     expect(parseView("generate", "setup")).toBe("results");
     expect(parseView("review", "setup")).toBe("results");
     expect(parseView("export", "setup")).toBe("results");
+    expect(parseTvcView("canvas")).toBe("canvas");
+    expect(parseTvcView("brief")).toBe("canvas");
+    expect(parseTvcView("shotlist")).toBe("canvas");
+    expect(parseTvcView("shots")).toBe("shots");
+    expect(parseTvcView("script")).toBe("shots");
+    expect(parseTvcView("keyframes")).toBe("shots");
+    expect(parseTvcView("synthesis")).toBe("synthesis");
+    expect(parseTvcView("video")).toBe("synthesis");
+    expect(parseTvcView("unknown", "canvas")).toBe("canvas");
   });
 
   it("按数据推导当前视图与已完成集合", () => {
@@ -70,5 +79,12 @@ describe("views", () => {
     expect(done.has("setup")).toBe(true);
     expect(done.has("storyboard")).toBe(true);
     expect(done.has("results")).toBe(true);
+
+    const tvcDone = completedTvcViews({
+      canvasReady: true,
+      shotsReady: true,
+      synthesisReady: true,
+    });
+    expect(tvcDone.size).toBe(3);
   });
 });

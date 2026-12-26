@@ -4,7 +4,7 @@ import { DEFAULT_MAX_LAYER_EXPORT_ELEMENTS, SEGMENTATION_PROTOCOL_CAPABILITIES, 
 export interface ModelOptionSource {
   id: string;
   name: string;
-  models: Array<{ id: string; supportsVision: boolean; imageApiKind?: string | null; segmentationProtocol?: string | null }>;
+  models: Array<{ id: string; supportsVision: boolean; imageApiKind?: string | null; segmentationProtocol?: string | null; videoProtocol?: string }>;
 }
 
 export interface ModelOption {
@@ -32,7 +32,7 @@ export interface ModelPair {
 export function modelOptions(providers: ModelOptionSource[], kind: "reasoning" | "image"): ModelOption[] {
   return providers.flatMap((provider) =>
     provider.models
-      .filter((model) => (kind === "image" ? Boolean(model.imageApiKind) : !model.imageApiKind && !model.segmentationProtocol))
+      .filter((model) => (kind === "image" ? Boolean(model.imageApiKind) : !model.imageApiKind && !model.segmentationProtocol && !model.videoProtocol))
       .map((model) => ({
         value: `${provider.id}::${model.id}`,
         label: `${provider.name} / ${model.id}${kind === "image" && supportsTransparentBackground(model.id) ? "（透明底）" : ""}`,
@@ -40,6 +40,12 @@ export function modelOptions(providers: ModelOptionSource[], kind: "reasoning" |
         transparentBackground: kind === "image" && supportsTransparentBackground(model.id),
       })),
   );
+}
+
+export function videoModelOptions(providers: ModelOptionSource[]) {
+  return providers.flatMap((provider) => provider.models
+    .filter((model) => model.videoProtocol === "ark")
+    .map((model) => ({ value: provider.id + "::" + model.id, label: provider.name + " / " + model.id })));
 }
 
 export type SegmentationProtocolValue = SegmentationProtocol;

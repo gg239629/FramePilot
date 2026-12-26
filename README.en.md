@@ -1,10 +1,21 @@
-# EcomGen
+# FramePilot · AI Ad Creative Studio
 
 [简体中文](./README.md) | English
 
-EcomGen is a local-first AI visual workbench for individual e-commerce sellers. It organizes product facts, product-truth assets, target markets, and platform constraints into an editable storyboard, then runs background workers to generate, edit, layer, and export complete image suites (ZIP / PSD). It also includes Suite Forge, a Model Library, and a POD Pattern Studio.
+FramePilot is a local-first ad creative studio built on [EcomGen](https://github.com/linbei0/EcomGen). It combines a visual workflow canvas with e-commerce image generation, a model library, and a pattern studio.
 
-## Workbench preview
+## Video canvas
+
+1. Configure reasoning and image models in Settings. For image-to-video, add a Volcengine Ark (Seedance) model with its endpoint, API key, and model ID.
+2. Name a video project. Upload images, select a portrait, or generate product, character, and scene references.
+3. Connect nodes to share assets across creative branches. The script agent uses product facts, claim restrictions, and material descriptions. Vision models also receive the reference images.
+4. Expand the script into shots, refine prompts, and generate first frames and video clips. Preview and download clips individually, with separate subtitle and storyboard exports.
+
+Each node can use a different model. Rerunning a script preserves existing nodes and connections. BullMQ workers execute generation jobs, deduplicate requests, and resume polling saved video task IDs.
+
+Creative analysis supports manual annotations. Campaign recommendations include test ideas and budget allocation with simulated sample reports.
+
+## E-commerce workbench preview
 
 | Project gallery | Product setup |
 | --- | --- |

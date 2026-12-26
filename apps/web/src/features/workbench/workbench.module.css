@@ -7,6 +7,106 @@
   overflow: hidden;
 }
 
+.projectBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(340px, 500px) minmax(100px, 1fr);
+  align-items: center;
+  padding: 9px 24px;
+  gap: 12px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.projectBar[data-tvc="true"] {
+  grid-template-columns: minmax(0, 1fr) auto minmax(320px, 460px) minmax(100px, 1fr);
+}
+
+.modeSwitch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-s);
+  background: var(--bg-0);
+}
+
+.modeSwitchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.modeSwitchBtn:hover {
+  color: var(--text-1);
+}
+
+.modeSwitchBtn[data-active="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+}
+
+.videoLink {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.videoLink:hover {
+  color: var(--accent);
+}
+
+.quickStepLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-1);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.quickStepLink:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-hover);
+}
+
+@media (max-width: 1120px) {
+  .projectBar {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    padding-inline: 12px;
+  }
+  .projectBar:not([data-tvc="true"]) > :nth-child(4) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .projectBar[data-tvc="true"] {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .projectBar[data-tvc="true"] > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
 .brandLink,
 .homeLink {
   display: inline-flex;
@@ -68,6 +168,11 @@
 
 .shell[data-collapsed="true"] {
   grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.shell[data-full="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .left,
