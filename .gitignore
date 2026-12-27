@@ -26,3 +26,4 @@ desktop.ini
 .DS_Store
 scripts/deploy-remote.ps1
 docs/reference/
+deploy/cloud-run-demo/public/

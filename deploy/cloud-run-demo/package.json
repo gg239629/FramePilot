@@ -1,0 +1,13 @@
+{
+  "name": "framepilot-cloudrun-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency single-process Cloud Run demo server for FramePilot",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

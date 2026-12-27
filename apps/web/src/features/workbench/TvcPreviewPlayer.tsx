@@ -33,6 +33,7 @@ export function TvcPreviewPlayer({
   onToggleSafeZone,
 }: TvcPreviewPlayerProps) {
   const [playing, setPlaying] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
   const lastShotIdRef = useRef<string | undefined>(activeShotId);
@@ -52,6 +53,9 @@ export function TvcPreviewPlayer({
     timeline.find((entry) => time < entry.end) ?? timeline[timeline.length - 1];
   const currentShot = currentEntry?.shot;
   const clip = currentShot?.videoUrl;
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [clip]);
   useEffect(() => {
     const element = video.current;
     if (!element) return;
@@ -142,8 +146,18 @@ export function TvcPreviewPlayer({
             </div>
           ) : null}
 
-          {clip ? (
-            <video key={clip} ref={video} className={styles.playerImg} src={clip} playsInline muted preload="auto" />
+          {clip && !videoFailed ? (
+            <video
+              key={clip}
+              ref={video}
+              className={styles.playerImg}
+              src={clip}
+              poster={frameUrl}
+              playsInline
+              muted
+              preload="auto"
+              onError={() => setVideoFailed(true)}
+            />
           ) : frameUrl ? (
             <img
               className={styles.playerImg}

@@ -180,7 +180,7 @@ pnpm verify-contracts  # Verify contract and generated schema consistency
 pnpm build             # Build all workspace packages
 ```
 
-Further documentation: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
+Further documentation: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`DEPLOY_CLOUD_RUN.md`](./DEPLOY_CLOUD_RUN.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
 
 ---
 

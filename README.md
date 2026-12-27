@@ -247,7 +247,7 @@ pnpm verify-contracts  # 校验 OpenAPI 契约与生成代码一致性
 pnpm build             # 全量构建全部 workspace 子包
 ```
 
-延伸文档：[`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
+延伸文档：[`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`DEPLOY_CLOUD_RUN.md`](./DEPLOY_CLOUD_RUN.md) · [`packages/agent/README.md`](./packages/agent/README.md) · [`apps/worker/README.md`](./apps/worker/README.md) · [`apps/web/README.md`](./apps/web/README.md)
 
 ---
 
