@@ -1,6 +1,21 @@
 import type { SqliteDatabase } from "./database.js";
 import type { CanvasJobInput } from "@ecomgen/contracts";
 import type { LocalAssetStore } from "./files.js";
+import {
+  CreativeRunRepository,
+  type BranchHistoryRecord,
+  type CreativeCheckpointRecord,
+  type CreativeCheckpointWriteRecord,
+  type CreativeRunSnapshotRecord,
+  type IdempotentActionResult,
+  type PatchShotResult,
+} from "./repositories/creativeRunRepository.js";
+import {
+  KnowledgeRepository,
+  type IngestKnowledgeDocumentInput,
+  type KnowledgeEmbeddingInput,
+  type SearchKnowledgeQuery,
+} from "./repositories/knowledgeRepository.js";
 import { AssetRepository, type AssetRecord } from "./repositories/assetRepository.js";
 import {
   EditSessionRepository,
@@ -69,6 +84,8 @@ import {
 } from "./repositories/userContentRepository.js";
 
 export * from "./repositories/assetRepository.js";
+export * from "./repositories/knowledgeRepository.js";
+export * from "./repositories/creativeRunRepository.js";
 export * from "./repositories/editSessionRepository.js";
 export * from "./repositories/exportRepository.js";
 export * from "./repositories/jobRepository.js";
@@ -109,6 +126,8 @@ export class EcomRepository {
   private readonly editSessions: EditSessionRepository;
   private readonly exports: ExportRepository;
   private readonly library: LibraryRepository;
+  private readonly creativeRuns: CreativeRunRepository;
+  private readonly knowledge: KnowledgeRepository;
 
   public constructor(db: SqliteDatabase) {
     this.providers = new ProviderRepository(db);
@@ -125,6 +144,8 @@ export class EcomRepository {
     this.outputs = new OutputRepository(db);
     this.editSessions = new EditSessionRepository(db);
     this.exports = new ExportRepository(db);
+    this.creativeRuns = new CreativeRunRepository(db);
+    this.knowledge = new KnowledgeRepository(db);
     this.library = new LibraryRepository(db, {
       getAsset: (id) => this.assets.getAsset(id),
       getOutput: (id) => this.outputs.getOutput(id),
@@ -347,4 +368,53 @@ export class EcomRepository {
   public getLayerExportByOutput(outputId: string): LayerExportRecord | undefined { return this.exports.getLayerExportByOutput(outputId); }
   public listLayerExportsByOutput(outputId: string): LayerExportRecord[] { return this.exports.listLayerExportsByOutput(outputId); }
   public updateLayerExport(id: string, patch: Parameters<ExportRepository["updateLayerExport"]>[1]): LayerExportRecord | undefined { return this.exports.updateLayerExport(id, patch); }
+
+  // ---- creative runs, steps, checkpoints, reviews, budget & branch history ----
+  public createCreativeRun(input: Parameters<CreativeRunRepository["createCreativeRun"]>[0]) { return this.creativeRuns.createCreativeRun(input); }
+  public getCreativeRun(id: string) { return this.creativeRuns.getCreativeRun(id); }
+  public getCreativeRunByThreadId(threadId: string) { return this.creativeRuns.getCreativeRunByThreadId(threadId); }
+  public listCreativeRuns(projectId: string, filters?: Parameters<CreativeRunRepository["listCreativeRuns"]>[1]) { return this.creativeRuns.listCreativeRuns(projectId, filters); }
+  public listActiveCreativeRuns() { return this.creativeRuns.listActiveCreativeRuns(); }
+  public findReusableCreativeRun(projectId: string, fingerprint: string) { return this.creativeRuns.findReusableCreativeRun(projectId, fingerprint); }
+  public listCreativeRunSnapshots(runId: string): CreativeRunSnapshotRecord[] { return this.creativeRuns.listCreativeRunSnapshots(runId); }
+  public updateCreativeRun(id: string, patch: Parameters<CreativeRunRepository["updateCreativeRun"]>[1]) { return this.creativeRuns.updateCreativeRun(id, patch); }
+  public recordIdempotentAction<T>(input: Parameters<CreativeRunRepository["recordIdempotentAction"]>[0] & { apply: (current: NonNullable<ReturnType<CreativeRunRepository["getCreativeRun"]>>) => T }): IdempotentActionResult<T> { return this.creativeRuns.recordIdempotentAction(input); }
+  public findCreativeStepByKey(key: Parameters<CreativeRunRepository["findCreativeStepByKey"]>[0]) { return this.creativeRuns.findCreativeStepByKey(key); }
+  public createOrGetCreativeStep(input: Parameters<CreativeRunRepository["createOrGetCreativeStep"]>[0]) { return this.creativeRuns.createOrGetCreativeStep(input); }
+  public getCreativeStep(id: string) { return this.creativeRuns.getCreativeStep(id); }
+  public getCreativeStepByJobId(jobId: string) { return this.creativeRuns.getCreativeStepByJobId(jobId); }
+  public listCreativeSteps(runId: string) { return this.creativeRuns.listCreativeSteps(runId); }
+  public listPendingCreativeStepEnqueues() { return this.creativeRuns.listPendingCreativeStepEnqueues(); }
+  public listWaitingCreativeSteps() { return this.creativeRuns.listWaitingCreativeSteps(); }
+  public updateCreativeStep(id: string, patch: Parameters<CreativeRunRepository["updateCreativeStep"]>[1]) { return this.creativeRuns.updateCreativeStep(id, patch); }
+  public markCreativeStepEnqueued(stepId: string) { return this.creativeRuns.markCreativeStepEnqueued(stepId); }
+  public markCreativeStepDispatchFailed(stepId: string, error: Record<string, unknown>) { return this.creativeRuns.markCreativeStepDispatchFailed(stepId, error); }
+  public patchCreativeRunShot(runId: string, shotId: string, input: Parameters<CreativeRunRepository["patchCreativeRunShot"]>[2]): PatchShotResult { return this.creativeRuns.patchCreativeRunShot(runId, shotId, input); }
+  public applyShotArtifactResult(runId: string, input: Parameters<CreativeRunRepository["applyShotArtifactResult"]>[1]) { return this.creativeRuns.applyShotArtifactResult(runId, input); }
+  public recordBudgetEntry(input: Parameters<CreativeRunRepository["recordBudgetEntry"]>[0]) { return this.creativeRuns.recordBudgetEntry(input); }
+  public listBudgetEntries(runId: string) { return this.creativeRuns.listBudgetEntries(runId); }
+  public createCreativeReview(input: Parameters<CreativeRunRepository["createCreativeReview"]>[0]) { return this.creativeRuns.createCreativeReview(input); }
+  public listCreativeReviews(runId: string, shotId?: string) { return this.creativeRuns.listCreativeReviews(runId, shotId); }
+  public saveCheckpoint(record: Parameters<CreativeRunRepository["saveCheckpoint"]>[0]): CreativeCheckpointRecord { return this.creativeRuns.saveCheckpoint(record); }
+  public getCheckpoint(threadId: string, checkpointNs?: string, checkpointId?: string): CreativeCheckpointRecord | undefined { return this.creativeRuns.getCheckpoint(threadId, checkpointNs, checkpointId); }
+  public listCheckpoints(threadId: string, checkpointNs?: string, limit?: number): CreativeCheckpointRecord[] { return this.creativeRuns.listCheckpoints(threadId, checkpointNs, limit); }
+  public saveCheckpointWrites(writes: CreativeCheckpointWriteRecord[]): void { return this.creativeRuns.saveCheckpointWrites(writes); }
+  public listCheckpointWrites(threadId: string, checkpointNs: string, checkpointId: string): CreativeCheckpointWriteRecord[] { return this.creativeRuns.listCheckpointWrites(threadId, checkpointNs, checkpointId); }
+  public deleteCheckpoints(threadId: string): void { return this.creativeRuns.deleteCheckpoints(threadId); }
+  public appendBranchHistory(input: Parameters<CreativeRunRepository["appendBranchHistory"]>[0]): BranchHistoryRecord { return this.creativeRuns.appendBranchHistory(input); }
+  public listBranchHistory(projectId: string, versionId: string, branchId: string, limit?: number): BranchHistoryRecord[] { return this.creativeRuns.listBranchHistory(projectId, versionId, branchId, limit); }
+  public recordContextAudit(input: Parameters<CreativeRunRepository["recordContextAudit"]>[0]) { return this.creativeRuns.recordContextAudit(input); }
+  public listContextAudits(runId: string) { return this.creativeRuns.listContextAudits(runId); }
+
+  // ---- advertising knowledge base (RAG) ----
+  public ingestKnowledgeDocument(input: IngestKnowledgeDocumentInput) { return this.knowledge.ingestKnowledgeDocument(input); }
+  public getKnowledgeDocument(id: string) { return this.knowledge.getKnowledgeDocument(id); }
+  public listKnowledgeDocuments(projectId: string, includeSharedPlatformRules?: boolean) { return this.knowledge.listKnowledgeDocuments(projectId, includeSharedPlatformRules); }
+  public getKnowledgeChunk(chunkId: string) { return this.knowledge.getKnowledgeChunk(chunkId); }
+  public setKnowledgeDocumentIndexStatus(documentId: string, status: Parameters<KnowledgeRepository["setKnowledgeDocumentIndexStatus"]>[1], error?: string | null) { return this.knowledge.setKnowledgeDocumentIndexStatus(documentId, status, error); }
+  public updateKnowledgeDocument(id: string, patch: Parameters<KnowledgeRepository["updateKnowledgeDocument"]>[1]) { return this.knowledge.updateKnowledgeDocument(id, patch); }
+  public saveKnowledgeEmbeddings(items: KnowledgeEmbeddingInput[]) { return this.knowledge.saveKnowledgeEmbeddings(items); }
+  public purgeEmbeddingsForProjectExcept(projectId: string, embeddingModelId: string, dimensions: number) { return this.knowledge.purgeEmbeddingsForProjectExcept(projectId, embeddingModelId, dimensions); }
+  public listActiveChunksForProject(projectId: string) { return this.knowledge.listActiveChunksForProject(projectId); }
+  public searchKnowledge(query: SearchKnowledgeQuery) { return this.knowledge.searchKnowledge(query); }
 }

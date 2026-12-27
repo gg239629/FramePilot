@@ -88,20 +88,42 @@ export function normalizeModels(value: unknown): ModelDefinition[] {
   return value.map((model, index) => {
     const entry = readObject(model, `models[${index}]`);
     const imageApiKind = entry.imageApiKind === "openai_images" || entry.imageApiKind === "gemini" || entry.imageApiKind === "custom" ? entry.imageApiKind : null;
-    // 分割协议从 contracts 注册表派生；与 imageApiKind 互斥，同时声明视为输入错误而不是静默取其一
+    // 分割协议从 contracts 注册表派生；与 imageApiKind、videoProtocol、embeddingProtocol 互斥
     const segmentationProtocol = isSegmentationProtocol(entry.segmentationProtocol) ? entry.segmentationProtocol : undefined;
     const videoProtocol = entry.videoProtocol === "ark" ? "ark" as const : undefined;
-    if (videoProtocol && (imageApiKind || segmentationProtocol)) throw new ApiError(400, "VALIDATION_ERROR", "视频模型不能同时声明生图或分割协议");
-    if (imageApiKind && segmentationProtocol) throw new ApiError(400, "VALIDATION_ERROR", `models[${index}] cannot declare both imageApiKind and segmentationProtocol`);
+    const embeddingProtocol = entry.embeddingProtocol === "openai_embeddings" ? "openai_embeddings" as const : undefined;
+    const activeKinds = [imageApiKind, segmentationProtocol, videoProtocol, embeddingProtocol].filter(Boolean);
+    if (activeKinds.length > 1) {
+      throw new ApiError(400, "VALIDATION_ERROR", `models[${index}] 不能同时声明多种专属协议（生图/视频/分割/Embedding）`);
+    }
+    const supportsVision = Boolean(entry.supportsVision);
+    const supportsVisualReview = entry.supportsVisualReview === true;
+    if (supportsVisualReview && !supportsVision) {
+      throw new ApiError(400, "VALIDATION_ERROR", `models[${index}] 视觉评审模型必须启用视觉能力（supportsVision）`);
+    }
+    const embeddingDimensions = typeof entry.embeddingDimensions === "number" && Number.isInteger(entry.embeddingDimensions)
+      ? entry.embeddingDimensions
+      : undefined;
+    const contextWindowTokens = typeof entry.contextWindowTokens === "number" && Number.isInteger(entry.contextWindowTokens)
+      ? entry.contextWindowTokens
+      : undefined;
+    const pricing = entry.pricing && typeof entry.pricing === "object" && !Array.isArray(entry.pricing)
+      ? entry.pricing as ModelDefinition["pricing"]
+      : undefined;
     return {
       id: readText(entry.id, `models[${index}].id`),
-      supportsVision: Boolean(entry.supportsVision),
+      supportsVision,
       supportsThinking: Boolean(entry.supportsThinking),
       supportsTools: Boolean(entry.supportsTools),
       supportsStructuredOutput: Boolean(entry.supportsStructuredOutput),
+      ...(supportsVisualReview ? { supportsVisualReview: true } : {}),
+      ...(contextWindowTokens ? { contextWindowTokens } : {}),
       imageApiKind,
       ...(videoProtocol ? { videoProtocol } : {}),
+      ...(embeddingProtocol ? { embeddingProtocol } : {}),
+      ...(embeddingDimensions ? { embeddingDimensions } : {}),
       ...(segmentationProtocol ? { segmentationProtocol } : {}),
+      ...(pricing ? { pricing } : {}),
     };
   });
 }

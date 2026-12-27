@@ -1,6 +1,7 @@
 import { App, Button, Checkbox, Modal, Radio, Select, Tooltip } from "antd";
 import { ChevronDown, ChevronUp, Clapperboard, Download, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import { exportDownloadUrl, type Output, type ProjectDetail } from "../../api/adapters/projectDetail";
 import { useCreateExportJob, useExport } from "../../api/hooks/useExport";
@@ -265,6 +266,14 @@ export function ResultsWorkspace({
         >
           打包下载 {selectedOutputIds.length > 0 ? selectedOutputIds.length : ""}
         </Button>
+        {selectedOutputIds.length > 0 && (
+          <Link to={"?" + new URLSearchParams([
+            ["mode", "kv"], ["view", "results"], ["delivery", "1"],
+            ...selectedOutputIds.map((id) => ["media", "output:" + id]),
+          ])}>
+            <Button>用选中成图创建投放计划</Button>
+          </Link>
+        )}
         {onEnterTvcWithOutputs ? (
           <Button
             icon={<Clapperboard size={14} strokeWidth={1.75} />}

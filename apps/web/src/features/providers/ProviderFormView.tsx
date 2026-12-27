@@ -27,8 +27,10 @@ interface ModelFormRow {
   supportsThinking: boolean;
   supportsTools: boolean;
   supportsStructuredOutput: boolean;
-  /** 表单哨兵值："" 表示推理模型；生图 kind 提交为 imageApiKind，分割 kind 提交为 segmentationProtocol */
-  kind: "" | "ark" | ImageApiKindValue | SegmentationKindValue;
+  supportsVisualReview?: boolean;
+  embeddingDimensions?: number;
+  /** 表单哨兵值："" 表示推理模型；生图 kind 提交为 imageApiKind，分割 kind 提交为 segmentationProtocol，embedding 为 openai_embeddings */
+  kind: "" | "ark" | "openai_embeddings" | ImageApiKindValue | SegmentationKindValue;
 }
 
 interface ProviderFormValues {
@@ -56,6 +58,7 @@ const EMPTY_MODEL_ROW: ModelFormRow = {
   supportsThinking: false,
   supportsTools: false,
   supportsStructuredOutput: false,
+  supportsVisualReview: false,
   kind: "",
 };
 
@@ -71,17 +74,27 @@ function connectionAppliedTitle(draft: ProviderConnectionDraft): string {
 }
 
 function toModelCapability(row: ModelFormRow): ModelCapability {
+  const supportsVisualReview = row.kind === "" && Boolean(row.supportsVisualReview);
+  const supportsVision = Boolean(row.supportsVision) || supportsVisualReview;
+  const dims = Number(row.embeddingDimensions);
   return {
     id: row.id.trim(),
-    // 生图/分割模型的能力开关未渲染，antd onFinish 不返回未挂载字段，这里必须兜底
-    supportsVision: Boolean(row.supportsVision),
+    supportsVision,
     supportsThinking: Boolean(row.supportsThinking),
     supportsTools: Boolean(row.supportsTools),
     supportsStructuredOutput: Boolean(row.supportsStructuredOutput),
-    // 分割与生图互斥：分割 kind 提交为 segmentationProtocol，其余按 imageApiKind
-    ...(row.kind === "ark" ? { imageApiKind: null, videoProtocol: "ark" as const } : isSegmentationKind(row.kind)
-      ? { imageApiKind: null, segmentationProtocol: row.kind }
-      : { imageApiKind: row.kind === "" ? null : row.kind }),
+    ...(supportsVisualReview ? { supportsVisualReview: true } : {}),
+    ...(row.kind === "openai_embeddings"
+      ? {
+        imageApiKind: null,
+        embeddingProtocol: "openai_embeddings" as const,
+        ...(Number.isInteger(dims) && dims >= 16 ? { embeddingDimensions: dims } : {}),
+      }
+      : row.kind === "ark"
+        ? { imageApiKind: null, videoProtocol: "ark" as const }
+        : isSegmentationKind(row.kind)
+          ? { imageApiKind: null, segmentationProtocol: row.kind }
+          : { imageApiKind: row.kind === "" ? null : row.kind }),
   };
 }
 
@@ -119,7 +132,9 @@ export function ProviderFormView({ view, onDone }: Props) {
         supportsThinking: m.supportsThinking,
         supportsTools: m.supportsTools,
         supportsStructuredOutput: m.supportsStructuredOutput,
-        kind: m.videoProtocol ?? m.segmentationProtocol ?? m.imageApiKind ?? "",
+        supportsVisualReview: Boolean(m.supportsVisualReview),
+        embeddingDimensions: m.embeddingDimensions,
+        kind: m.embeddingProtocol ?? m.videoProtocol ?? m.segmentationProtocol ?? m.imageApiKind ?? "",
       })),
     }
     : { name: "", baseUrl: "", reasoningProtocol: "openai", apiKey: "", models: [EMPTY_MODEL_ROW] };
@@ -166,7 +181,7 @@ export function ProviderFormView({ view, onDone }: Props) {
       return;
     }
     const persisted = editing.models.find((model) => model.id === row.id.trim());
-    if (!persisted || (persisted.videoProtocol ?? persisted.segmentationProtocol ?? persisted.imageApiKind ?? "") !== row.kind) {
+    if (!persisted || (persisted.embeddingProtocol ?? persisted.videoProtocol ?? persisted.segmentationProtocol ?? persisted.imageApiKind ?? "") !== row.kind) {
       notification.warning({ title: "请先保存模型，再测试连通性" });
       return;
     }
@@ -175,8 +190,14 @@ export function ProviderFormView({ view, onDone }: Props) {
       const result = await testProvider.mutateAsync({
         providerId: editing.id,
         modelId: row.id.trim(),
-        // 契约要求 kind：生图按 image、分割按 segmentation（零费用探测）、其余按 reasoning
-        kind: row.kind === "" ? "reasoning" : isSegmentationKind(row.kind) ? "segmentation" : "image",
+        // 契约要求 kind：生图按 image、分割按 segmentation、向量按 embedding（零费用探测）、其余按 reasoning/visual_review
+        kind: row.kind === "openai_embeddings"
+          ? "embedding"
+          : row.kind === ""
+            ? (row.supportsVisualReview ? "visual_review" : "reasoning")
+            : isSegmentationKind(row.kind)
+              ? "segmentation"
+              : "image",
       });
       setTestRows((s) => ({
         ...s,
@@ -389,7 +410,7 @@ export function ProviderFormView({ view, onDone }: Props) {
             {fields.map((field, index) => {
               const testRow = connectionChanged ? undefined : testRows[index];
               const kind = modelKinds[field.key] ?? models?.[field.name]?.kind ?? "";
-              const persisted = Boolean(editing && editing.models.some((model) => model.id === (models?.[field.name]?.id ?? "").trim() && (model.videoProtocol ?? model.segmentationProtocol ?? model.imageApiKind ?? "") === kind));
+              const persisted = Boolean(editing && editing.models.some((model) => model.id === (models?.[field.name]?.id ?? "").trim() && (model.embeddingProtocol ?? model.videoProtocol ?? model.segmentationProtocol ?? model.imageApiKind ?? "") === kind));
               return (
                 <div key={field.key} className={styles.modelRow}>
                   <div className={styles.modelRowMain}>
@@ -408,7 +429,8 @@ export function ProviderFormView({ view, onDone }: Props) {
                         popupMatchSelectWidth={false}
                         onChange={(value: ModelFormRow["kind"]) => setModelKinds((current) => ({ ...current, [field.key]: value }))}
                         options={[
-                          { value: "", label: "无（推理）" },
+                          { value: "", label: "无（推理 / 视觉评审）" },
+                          { value: "openai_embeddings", label: "向量 · Embedding (OpenAI)" },
                           { value: "ark", label: "视频 · 火山方舟（Seedance）" },
                           {
                             label: "生图",
@@ -473,6 +495,20 @@ export function ProviderFormView({ view, onDone }: Props) {
                         </Form.Item>
                         <span>结构化</span>
                       </label>
+                      <label className={styles.switchItem}>
+                        <Form.Item name={[field.name, "supportsVisualReview"]} valuePropName="checked" noStyle>
+                          <Switch size="small" />
+                        </Form.Item>
+                        <span>视觉评审</span>
+                      </label>
+                    </div>
+                  )}
+                  {kind === "openai_embeddings" && (
+                    <div className={styles.modelRowCaps}>
+                      <span className={styles.capsLabel}>向量维度</span>
+                      <Form.Item name={[field.name, "embeddingDimensions"]} noStyle>
+                        <Input type="number" placeholder="如 1536" style={{ width: 120 }} size="small" />
+                      </Form.Item>
                     </div>
                   )}
                   {testRow?.state === "ok" && (

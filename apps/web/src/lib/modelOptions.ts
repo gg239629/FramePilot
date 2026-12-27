@@ -4,7 +4,16 @@ import { DEFAULT_MAX_LAYER_EXPORT_ELEMENTS, SEGMENTATION_PROTOCOL_CAPABILITIES, 
 export interface ModelOptionSource {
   id: string;
   name: string;
-  models: Array<{ id: string; supportsVision: boolean; imageApiKind?: string | null; segmentationProtocol?: string | null; videoProtocol?: string }>;
+  models: Array<{
+    id: string;
+    supportsVision: boolean;
+    supportsVisualReview?: boolean;
+    imageApiKind?: string | null;
+    segmentationProtocol?: string | null;
+    videoProtocol?: string;
+    embeddingProtocol?: string;
+    embeddingDimensions?: number;
+  }>;
 }
 
 export interface ModelOption {
@@ -32,12 +41,34 @@ export interface ModelPair {
 export function modelOptions(providers: ModelOptionSource[], kind: "reasoning" | "image"): ModelOption[] {
   return providers.flatMap((provider) =>
     provider.models
-      .filter((model) => (kind === "image" ? Boolean(model.imageApiKind) : !model.imageApiKind && !model.segmentationProtocol && !model.videoProtocol))
+      .filter((model) => (kind === "image" ? Boolean(model.imageApiKind) : !model.imageApiKind && !model.segmentationProtocol && !model.videoProtocol && !model.embeddingProtocol))
       .map((model) => ({
         value: `${provider.id}::${model.id}`,
         label: `${provider.name} / ${model.id}${kind === "image" && supportsTransparentBackground(model.id) ? "（透明底）" : ""}`,
         vision: model.supportsVision,
         transparentBackground: kind === "image" && supportsTransparentBackground(model.id),
+      })),
+  );
+}
+
+export function embeddingModelOptions(providers: ModelOptionSource[]) {
+  return providers.flatMap((provider) =>
+    provider.models
+      .filter((model) => model.embeddingProtocol === "openai_embeddings")
+      .map((model) => ({
+        value: `${provider.id}::${model.id}`,
+        label: `${provider.name} / ${model.id}${model.embeddingDimensions ? `（${model.embeddingDimensions}维）` : ""}`,
+      })),
+  );
+}
+
+export function visualReviewModelOptions(providers: ModelOptionSource[]) {
+  return providers.flatMap((provider) =>
+    provider.models
+      .filter((model) => !model.imageApiKind && !model.segmentationProtocol && !model.videoProtocol && !model.embeddingProtocol && model.supportsVision)
+      .map((model) => ({
+        value: `${provider.id}::${model.id}`,
+        label: `${provider.name} / ${model.id}${model.supportsVisualReview ? "（推荐评审）" : ""}`,
       })),
   );
 }

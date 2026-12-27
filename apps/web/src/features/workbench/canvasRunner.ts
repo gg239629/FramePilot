@@ -7,8 +7,11 @@ import { API_BASE_URL } from "../../config/env";
 import { errorText } from "../../lib/errorText";
 import { modelOptions, parseModelKey, videoModelOptions, type ModelOptionSource } from "../../lib/modelOptions";
 import { expandScript, inputsFor, isImageNode, imageReference, nodeInputs } from "./canvasGraph";
+import { syncMasterBodyToLockedVariants } from "./adFlowEngine";
 import {
-  type ProjectTvcState, type TvcGraphNode,
+  versionSpecs,
+  type MaterialReference,
+  type ProjectTvcState, type TvcAspectRatio, type TvcGraphNode,
   type TvcShot, type TvcVersion,
 } from "./tvcStore";
 
@@ -44,17 +47,96 @@ export function frameSource(shot: TvcShot): Input["source"] {
 export function videoSource(state: ProjectTvcState, detail: ProjectDetail, shot: TvcShot): Input["source"] {
   const node = state.graphNodes.find((item) => item.shotId === shot.id && item.kind === "img2vid");
   const image = node && inputsFor(state, node.id).find(isImageNode);
-  if (!image) return frameSource(shot);
+  if (!image) return node?.free ? undefined : frameSource(shot);
   const reference = imageReference(state, detail, image);
   if (!reference || reference.kind === "face" || reference.kind === "portrait") return;
   return { kind: reference.kind, id: reference.id };
 }
 
+export function findShotOwnerVersion(state: ProjectTvcState, shotId?: string): TvcVersion | undefined {
+  if (!shotId) return state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions[0];
+  return state.versions.find((v) => v.shots.some((s) => s.id === shotId)) ?? state.versions.find((v) => v.id === state.activeVersionId);
+}
+
 export function updateCanvasShot(state: ProjectTvcState, shotId: string, patch: Partial<TvcShot>) {
-  const versions = state.versions.map((version) => version.id === state.activeVersionId
-    ? { ...version, shots: version.shots.map((shot) => shot.id === shotId ? { ...shot, ...patch } : shot) }
-    : version);
-  return { ...state, versions };
+  const owner = findShotOwnerVersion(state, shotId);
+  if (!owner) return state;
+  const versions = state.versions.map((version) =>
+    version.id === owner.id
+      ? {
+          ...version,
+          updatedAt: new Date().toISOString(),
+          shots: version.shots.map((shot) => (shot.id === shotId ? { ...shot, ...patch } : shot)),
+        }
+      : version,
+  );
+  return syncMasterBodyToLockedVariants({ ...state, versions });
+}
+
+export async function submitBriefScriptJob(params: {
+  projectId: string;
+  modelKey: string;
+  prompt: string;
+  platform: string;
+  ratio: TvcAspectRatio;
+  duration: number;
+  references?: MaterialReference[];
+  signal?: AbortSignal;
+}): Promise<{ jobId: string; script: components["schemas"]["CanvasScript"] }> {
+  const { providerId, modelId } = parseModelKey(params.modelKey);
+  const input: Input = {
+    kind: "script",
+    providerId,
+    modelId,
+    prompt: params.prompt,
+    references: params.references?.length ? params.references.slice(0, 6) : undefined,
+    runId: crypto.randomUUID(),
+    platform: params.platform,
+    ratio: params.ratio,
+    duration: params.duration,
+  };
+  let job = await unwrap(
+    api.POST("/projects/{projectId}/canvas-jobs", {
+      params: { path: { projectId: params.projectId } },
+      body: input,
+      signal: params.signal,
+    }),
+  );
+  const jobId = job.id;
+  while (job.status === "RUNNING" || job.status === "QUEUED") {
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+    job = await unwrap(api.GET("/jobs/{jobId}", { params: { path: { jobId } }, signal: params.signal }));
+  }
+  if (job.status !== "SUCCEEDED") {
+    throw new Error(String(job.error?.message ?? "剧本生成任务未完成"));
+  }
+  const script = await unwrap(
+    api.GET("/canvas-jobs/{jobId}/script", { params: { path: { jobId } }, signal: params.signal }),
+  );
+  return { jobId, script };
+}
+
+async function submitJob(projectId: string, body: Input, signal: AbortSignal, update?: (id: string, progress: number) => void) {
+  let job = await unwrap(api.POST("/projects/{projectId}/canvas-jobs", {
+    params: { path: { projectId } }, body, signal,
+  }));
+  const jobId = job.id;
+  update?.(jobId, job.progress);
+  while (job.status === "RUNNING" || job.status === "QUEUED") {
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+    job = await unwrap(api.GET("/jobs/{jobId}", { params: { path: { jobId } }, signal }));
+    update?.(jobId, job.progress);
+  }
+  if (job.status !== "SUCCEEDED") throw new Error(String(job.error?.message ?? "任务已取消"));
+  return jobId;
+}
+
+function readText(jobId: string, signal: AbortSignal) {
+  return unwrap(api.GET("/canvas-jobs/{jobId}/text", { params: { path: { jobId } }, signal }));
+}
+
+async function requestText(projectId: string, input: Input, signal: AbortSignal) {
+  return readText(await submitJob(projectId, input, signal), signal);
 }
 
 export type RunCanvas = (kind: Input["kind"], node: TvcGraphNode, model: string | undefined,
@@ -75,14 +157,32 @@ export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, o
     current.current = next;
     onChange(next);
   };
+  const plan = async (prompt: string, model: string | undefined) => {
+    if (request.current || !model || !prompt.trim()) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setRunning("agent");
+    const { signal } = controller;
+    try {
+      const input: Input = {
+        ...parseModelKey(model), kind: "text", plan: true, prompt, runId: crypto.randomUUID(),
+        platform: state.brief.platform, ratio: state.brief.aspectRatio, duration: state.brief.targetDurationSec,
+      };
+      const result = await requestText(detail.id, input, signal);
+      return signal.aborted ? undefined : result;
+    } catch (error) {
+      if (!signal.aborted) notification.error({ title: "编排失败", description: errorText(error) });
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setRunning(undefined);
+      }
+    }
+  };
   const run: RunCanvas = async (kind, node, model, shot, source, expand = false) => {
     if (request.current) return false;
     if (!model) {
       notification.warning({ title: "请先在设置中添加并选择对应模型" });
-      return false;
-    }
-    if (kind === "video" && !source) {
-      notification.warning({ title: "请先连接已生成的图片，或选择项目原图及成图" });
       return false;
     }
     let inputs;
@@ -92,66 +192,81 @@ export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, o
       notification.warning({ title: errorText(error) });
       return false;
     }
-    const prompt = inputs.prompt.trim();
-    if (!prompt) {
-      notification.warning({ title: "请先填写创意描述或提示词" });
+    const prompt = inputs.prompt.trim() || (kind === "image" && inputs.references ? "保留参考图主体，优化画面细节" : "");
+    if (kind === "text" && !inputs.references && !inputsFor(current.current, node.id).some((item) => item.kind === "prompt" && item.prompt.trim())) {
+      notification.warning({ title: "请先填写上游文字" });
+      return false;
+    }
+    if (!prompt || prompt.length > 16000) {
+      notification.warning({ title: "请填写 1 至 16000 字的提示词（含引用）" });
       return false;
     }
     const controller = new AbortController();
     request.current = controller;
     setRunning(node.id);
     const { signal } = controller;
-    const versionId = current.current.activeVersionId;
+    const ownerVersion = findShotOwnerVersion(current.current, shot?.id);
+    const ownerVersionId = ownerVersion?.id ?? current.current.activeVersionId;
+    const specs = versionSpecs(current.current, ownerVersion);
     const { providerId, modelId } = parseModelKey(model);
     const input: Input = {
       kind, providerId, modelId, prompt, source,
       references: kind === "video" || source ? undefined : inputs.references, runId: crypto.randomUUID(),
-      platform: current.current.brief.platform, ratio: current.current.brief.aspectRatio,
-      duration: shot?.durationSec ?? current.current.brief.targetDurationSec,
+      platform: specs.platform, ratio: node.aspectRatio ?? specs.aspectRatio,
+      imageResolution: kind === "image" ? node.imageResolution : undefined,
+      videoResolution: kind === "video" ? node.videoResolution ?? "720p" : undefined,
+      duration: shot?.durationSec ?? specs.targetDurationSec,
     };
     const patch = (fields: Partial<TvcGraphNode>, shotPatch?: Partial<TvcShot>) => {
       const latest = current.current;
-      if (latest.activeVersionId !== versionId || signal.aborted) return;
+      if (signal.aborted) return;
+      if (shot && !latest.versions.some((v) => v.id === ownerVersionId)) return;
       const next = shot && shotPatch ? updateCanvasShot(latest, shot.id, shotPatch) : latest;
       commit({ ...next, graphNodes: next.graphNodes.map((item) => item.id === node.id ? { ...item, ...fields } : item) });
     };
     try {
       patch({ status: "RENDERING", progress: 0, error: undefined, model }, kind === "video" ? { videoStatus: "RENDERING" } : undefined);
-      let job = await unwrap(api.POST("/projects/{projectId}/canvas-jobs", {
-        params: { path: { projectId: detail.id } }, body: input, signal,
-      }));
-      const jobId = job.id;
-      patch({ jobId });
-      while (job.status === "RUNNING" || job.status === "QUEUED") {
-        await new Promise((resolve) => window.setTimeout(resolve, 1500));
-        job = await unwrap(api.GET("/jobs/{jobId}", { params: { path: { jobId } }, signal }));
-        patch({ progress: job.progress }, kind === "video" ? { videoProgress: job.progress } : undefined);
-      }
-      if (job.status !== "SUCCEEDED") throw new Error(String(job.error?.message ?? "任务已取消"));
-      if (signal.aborted || current.current.activeVersionId !== versionId) return false;
-      if (kind === "script") {
-        const script = await unwrap(api.GET("/canvas-jobs/{jobId}/script", { params: { path: { jobId } }, signal }));
+      const count = kind === "image" ? Math.max(1, Math.min(4, node.count ?? 1)) : 1;
+      const imageJobs: string[] = [];
+      for (let index = 0; index < count; index++) {
+        const jobId = await submitJob(detail.id, { ...input, runId: index ? crypto.randomUUID() : input.runId }, signal,
+          (id, progress) => patch({ jobId: id, progress: Math.round((index * 100 + progress) / count) },
+            kind === "video" ? { videoProgress: progress } : undefined));
         if (signal.aborted) return false;
-        const completed = { ...node, jobId, model, script, status: "READY" as const, progress: 100, error: undefined };
-        const next = {
-          ...current.current,
-          brief: { ...current.current.brief, directorPrompt: node.prompt, storySummary: script.summary },
-          graphNodes: current.current.graphNodes.map((item) => item.id === node.id ? completed : item),
-        };
-        commit(expand ? expandScript(next, detail, completed) : next);
-      } else {
-        const url = API_BASE_URL + "/files/canvas/" + jobId;
-        const fields = { status: "READY" as const, progress: 100, previewUrl: url };
-        if (kind === "image" && node.kind === "material") {
-          patch({ ...fields, reference: { kind: "canvas", id: jobId } });
-        } else if (kind === "image" && shot) {
-          patch(fields, {
-            frame: { ...shot.frame, imageModel: model, sourceKind: "CANVAS", sourceId: jobId,
-              localUrl: url, label: "画布生成", status: "READY" },
-            videoUrl: undefined, videoStatus: "IDLE", videoProgress: 0,
-          });
+        if (kind === "text") {
+          const result = await readText(jobId, signal);
+          patch({ status: "READY", prompt: result.text, progress: 100 });
+        } else if (kind === "script") {
+          const script = await unwrap(api.GET("/canvas-jobs/{jobId}/script", { params: { path: { jobId } }, signal }));
+          if (signal.aborted) return false;
+          const completed = { ...node, jobId, model, script, status: "READY" as const, progress: 100, error: undefined };
+          const next = {
+            ...current.current,
+            brief: { ...current.current.brief, directorPrompt: node.prompt, storySummary: script.summary },
+            graphNodes: current.current.graphNodes.map((item) => item.id === node.id ? completed : item),
+          };
+          commit(expand ? expandScript(next, detail, completed) : next);
         } else {
-          patch(fields, { videoStatus: "READY", videoUrl: url, videoModel: model, videoProgress: 100 });
+          const url = API_BASE_URL + "/files/canvas/" + jobId;
+          if (kind === "image") imageJobs.push(jobId);
+          const fields = {
+            status: index + 1 === count ? "READY" as const : "RENDERING" as const,
+            progress: Math.round((index + 1) * 100 / count),
+            previewUrl: url, imageJobs: kind === "image" ? [...imageJobs] : undefined,
+          };
+          if (kind === "image" && node.kind === "material") {
+            patch({ ...fields, reference: { kind: "canvas", id: jobId } });
+          } else if (kind === "image" && shot && index === 0) {
+            patch(fields, {
+              frame: { ...shot.frame, imageModel: model, sourceKind: "CANVAS", sourceId: jobId,
+                localUrl: url, label: "画布生成", status: "READY" },
+              videoUrl: undefined, videoStatus: "IDLE", videoProgress: 0, staleVideo: false,
+            });
+          } else if (kind === "video") {
+            patch(fields, { videoStatus: "READY", videoUrl: url, videoModel: model, videoProgress: 100, staleVideo: false });
+          } else {
+            patch({ imageJobs: [...imageJobs], status: fields.status, progress: fields.progress });
+          }
         }
       }
       notification.success({ title: kind === "script" ? "剧本已生成，可展开分镜或连接下游节点" : "生成完成" });
@@ -170,7 +285,7 @@ export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, o
       }
     }
   };
-  return { run, running, commit };
+  return { run, running, commit, plan };
 }
 
 export function getShotNode(state: ProjectTvcState, version: TvcVersion, shot: TvcShot, kind: "text2img" | "img2vid"): TvcGraphNode {

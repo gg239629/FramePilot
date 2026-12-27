@@ -21,6 +21,7 @@ data-e2e-*/
 .cache/
 .turbo/
 .vite/
+node-compile-cache/
 Thumbs.db
 desktop.ini
 .DS_Store

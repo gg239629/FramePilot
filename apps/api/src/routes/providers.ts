@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   GeminiImageProvider,
   GeminiLayerizeProvider,
+  OpenAiCompatibleEmbeddingProvider,
   OpenAiCompatibleImageProvider,
   ProviderError,
   SeedreamLayerizeProvider,
@@ -75,15 +76,21 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: ApiContext): v
   });
   app.post("/api/v1/providers/:providerId/test", async (request) => {
     const providerId = parameter(request, "providerId"); const provider = repository.getProvider(providerId); if (!provider) missing("provider", providerId);
-    const body = parseBody(TestProviderInput, request.body); const modelId = readText(body.modelId, "modelId"); const kind = enumValue<"reasoning" | "image" | "segmentation">(body.kind ?? "image", ["reasoning", "image", "segmentation"], "kind");
+    const body = parseBody(TestProviderInput, request.body); const modelId = readText(body.modelId, "modelId"); const kind = enumValue<"reasoning" | "image" | "segmentation" | "embedding" | "visual_review">(body.kind ?? "image", ["reasoning", "image", "segmentation", "embedding", "visual_review"], "kind");
     const model = provider.models.find((candidate) => candidate.id === modelId); if (!model) throw new ApiError(400, "VALIDATION_ERROR", "modelId is not declared by the selected provider");
     if (kind === "image" && !model.imageApiKind) throw new ApiError(422, "CAPABILITY_UNSUPPORTED", "Selected image model has no image API configured");
     if (kind === "segmentation" && !model.segmentationProtocol) throw new ApiError(422, "CAPABILITY_UNSUPPORTED", "Selected segmentation model has no segmentation API configured");
+    if (kind === "embedding" && model.embeddingProtocol !== "openai_embeddings") throw new ApiError(422, "CAPABILITY_UNSUPPORTED", "Selected embedding model has no embedding API configured");
+    if (kind === "visual_review" && !model.supportsVision) throw new ApiError(422, "CAPABILITY_UNSUPPORTED", "Selected visual review model must support Vision");
     try {
-      if (kind === "reasoning") {
+      if (kind === "reasoning" || kind === "visual_review") {
         const probeModel = model;
         const probe = await probeReasoning({ providerId, modelId, baseUrl: provider.baseUrl, protocol: provider.reasoningProtocol, supportsVision: probeModel.supportsVision, supportsThinking: probeModel.supportsThinking, supportsStructuredOutput: probeModel.supportsStructuredOutput, apiKey: secrets.decrypt(provider.encryptedApiKey) });
         return { ok: true, providerId, modelId, kind, latencyMs: probe.latencyMs, models: null, modelAvailable: true };
+      }
+      if (kind === "embedding") {
+        const probe = await new OpenAiCompatibleEmbeddingProvider({ baseUrl: provider.baseUrl, apiKey: secrets.decrypt(provider.encryptedApiKey) }).probe();
+        return { ok: true, providerId, modelId, kind, ...probe, modelAvailable: probe.models === null ? null : probe.models.includes(modelId) };
       }
       if (kind === "segmentation") {
         // 分割探测只做零费用连通性检查（/models 或最小请求），不调用真实分割

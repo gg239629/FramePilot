@@ -151,14 +151,14 @@ export class LocalAssetStore {
     return this.exists(this.thumbnailPath(hash));
   }
 
-  public canvasPath(projectId: string, jobId: string, kind: "script" | "image" | "video"): string {
+  public canvasPath(projectId: string, jobId: string, kind: "script" | "text" | "image" | "video"): string {
     this.assertSingleSegment(projectId, "Project id");
     this.assertSingleSegment(jobId, "Job id");
-    const ext = { script: "json", image: "png", video: "mp4" }[kind];
+    const ext = { script: "json", text: "json", image: "png", video: "mp4" }[kind];
     return join("outputs", projectId, "canvas", jobId + "." + ext);
   }
 
-  public async putCanvasResult(projectId: string, jobId: string, kind: "script" | "image" | "video", data: Buffer) {
+  public async putCanvasResult(projectId: string, jobId: string, kind: "script" | "text" | "image" | "video", data: Buffer) {
     await this.write(this.canvasPath(projectId, jobId, kind), data);
   }
 

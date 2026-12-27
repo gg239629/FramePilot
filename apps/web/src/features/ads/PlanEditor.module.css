@@ -1,0 +1,41 @@
+.layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr); gap: 28px; color: var(--text-1); font-size: 13px; scroll-margin-top: 24px; }
+.layout .main > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.layout > div > .nav { flex-wrap: wrap; }
+.layout > div > .nav button { padding-inline: 12px; }
+.layout > div > .nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.layout > div > .nav button { flex: 1 0 auto; }
+.main, .sidebar, .estimate, .recommendation, .checks { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.sidebar { background: var(--bg-1); border: 1px solid var(--line-1); padding: 18px; border-radius: 14px; align-self: start; }
+.row, .subhead, .recommendation strong, .nav { display: flex; align-items: center; gap: 10px; }
+.row, .subhead { justify-content: space-between; flex-wrap: wrap; }
+.row b { max-width: 72%; text-align: right; font-weight: 550; overflow-wrap: anywhere; }
+.row span, .estimate span, .subhead span, .result span { color: var(--text-2); }
+.nav { gap: 0; border-bottom: 1px solid var(--line-1); }
+.nav button { padding: 0 18px 13px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; cursor: pointer; color: var(--text-2); }
+.nav button[aria-current] { color: var(--accent-hover); border-bottom-color: var(--accent); font-weight: 600; }
+.main label > :global(.ant-input-number) { width: 100%; }
+.main label > :global(.ant-select) { width: 100%; }
+.main label > :global(.ant-input) { width: 100%; }
+.subhead, .checks { grid-column: 1 / -1; border-top: 1px solid var(--line-1); padding-top: 16px; }
+.subhead strong, .recommendation strong { font-size: 15px; }
+.subhead :global(.ant-select) { width: 134px; }
+.estimate, .recommendation { gap: 12px; }
+.estimate > strong { font-size: 30px; line-height: 1.2; color: var(--accent-hover); font-variant-numeric: tabular-nums; }
+.recommendation { border-top: 1px solid var(--line-1); border-bottom: 1px solid var(--line-1); padding: 18px 0; }
+.recommendation strong svg { color: #b8a2ef; }
+.recommendation p { color: var(--text-2); line-height: 1.65; margin: 0; }
+.recommendation button { margin-top: 5px; }
+.result { display: grid; align-content: center; gap: 5px; }
+.result strong { color: var(--accent-hover); font-size: 19px; }
+.checks { gap: 9px; }
+.checks > span { color: var(--accent-hover); }
+@media (max-width: 745px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .layout > div > .nav button { padding-inline: 6px; }
+  .sidebar { padding: 14px; }
+  .row { gap: 7px; }
+}
+@media (max-width: 435px) {
+  .layout .main > div { grid-template-columns: minmax(0, 1fr); }
+  .nav button { font-size: 12px; }
+}

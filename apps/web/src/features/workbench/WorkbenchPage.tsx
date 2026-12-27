@@ -1,10 +1,13 @@
 import { Button, Result, Skeleton, Tooltip } from "antd";
-import { ArrowRight, BarChart3, Clapperboard, Images, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, Clapperboard, Images, Network, PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { useCreativeRuns } from "../../api/hooks/useCreativeRuns";
+import { useModels } from "../../api/hooks/useModels";
 import { useProjectEvents } from "../../api/hooks/useProjectEvents";
 import { useProject } from "../../api/hooks/useProjects";
+import { useProviders } from "../../api/hooks/useProviders";
 import { AppTopbar } from "../../components/AppTopbar";
 import { StageBar } from "../../components/StageBar";
 import {
@@ -14,6 +17,7 @@ import {
   isTvcView,
   parseTvcView,
   parseView,
+  type TvcFlowView,
   type TvcWorkbenchView,
   type WorkbenchMode,
   type WorkbenchView,
@@ -24,9 +28,15 @@ import { ResultsWorkspace } from "./ResultsWorkspace";
 import { AssetsStage } from "./AssetsStage";
 import { SetupPanel } from "./SetupPanel";
 import { StoryboardStage } from "./StoryboardStage";
+import { TvcBriefStage } from "./TvcBriefStage";
 import { TvcCanvasStage } from "./TvcCanvasStage";
+import { CreativeRunPanel } from "./CreativeRunPanel";
+import { syncTvcStateToCanvasGraph } from "./adFlowEngine";
+import { readPlans, suggestion } from "../ads/delivery";
+import { Recommendation } from "../ads/Recommendation";
 import { TvcShotsStage } from "./TvcShotsStage";
 import { TvcSynthesisStage } from "./TvcSynthesisStage";
+import { KnowledgeBaseDrawer } from "./KnowledgeBaseDrawer";
 import {
   createInitialTvcState,
   loadProjectTvcState,
@@ -42,6 +52,10 @@ export function WorkbenchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+  const [runPanelOpen, setRunPanelOpen] = useState(false);
+  const [highlightChunkId, setHighlightChunkId] = useState<string | null>(null);
+  const [lastFlowView, setLastFlowView] = useState<TvcFlowView>("brief");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(loadSidebarCollapsed);
   const [tvcStateByProject, setTvcStateByProject] = useState<{
     projectId: string;
@@ -55,9 +69,18 @@ export function WorkbenchPage() {
   };
   const sidebarToggleLabel = sidebarCollapsed ? "展开配置面板" : "收起配置面板";
   const project = useProject(projectId);
+  const providersQuery = useProviders();
+  const modelsQuery = useModels();
   useProjectEvents(projectId);
 
   const rawMode = searchParams.get("mode");
+  const delivery = searchParams.get("delivery") === "1";
+  const deliveryParams = new URLSearchParams(searchParams);
+  deliveryParams.set("delivery", "1");
+  deliveryParams.delete("review");
+  deliveryParams.delete("media");
+  const reviewId = searchParams.get("review");
+  const reviewPlan = reviewId && projectId ? readPlans(projectId).find((plan) => plan.id === reviewId) : undefined;
   const rawView = searchParams.get("view") ?? searchParams.get("stage");
 
   // 路由显式指定 mode 或传入 TVC 阶段名时优先切入对应模式，否则读取项目上次保存的模式（默认 kv）。
@@ -74,7 +97,20 @@ export function WorkbenchPage() {
 
   const derivedKv = project.data ? deriveView(project.data) : "setup";
   const kvView = parseView(rawView, derivedKv);
-  const tvcView = parseTvcView(rawView, "canvas");
+  const tvcView = parseTvcView(rawView, "brief");
+  const runsQuery = useCreativeRuns(mode === "tvc" ? projectId : undefined);
+  const hasAttentionRun = (runsQuery.data?.items ?? []).some(
+    (run) =>
+      run.status === "AWAITING_CONFIRMATION" ||
+      run.status === "AWAITING_EVIDENCE" ||
+      run.status === "AWAITING_MANUAL_REVIEW",
+  );
+
+  useEffect(() => {
+    if (tvcView !== "canvas") {
+      setLastFlowView(tvcView);
+    }
+  }, [tvcView]);
 
   const tvcState = useMemo(() => {
     if (!project.data) return null;
@@ -116,6 +152,7 @@ export function WorkbenchPage() {
       active.shots.length > 0 &&
       active.shots.every((shot) => Boolean(shot.videoUrl));
     return completedTvcViews({
+      briefReady: active.shots.length > 0,
       canvasReady: tvcState.graphNodes.length > 0 || active.shots.length > 0,
       shotsReady,
       synthesisReady: synthesisReady || Boolean(tvcState.lastExportedAt),
@@ -127,6 +164,8 @@ export function WorkbenchPage() {
     saveWorkbenchMode(projectId, "kv");
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("mode", "kv");
+    nextParams.delete("delivery");
+    nextParams.delete("media");
     nextParams.set("view", next);
     nextParams.delete("stage");
     nextParams.delete("item");
@@ -135,9 +174,23 @@ export function WorkbenchPage() {
 
   const setTvcView = (next: TvcWorkbenchView) => {
     if (!projectId) return;
+    if (next === "canvas" && project.data && tvcState && !tvcState.canvasClearedByUser) {
+      const hasShots = tvcState.versions.some((v) => v.shots.length > 0);
+      if (hasShots) {
+        const synced = syncTvcStateToCanvasGraph(
+          tvcState,
+          project.data,
+          tvcState.graphNodes.length === 0 ? "replace" : "append",
+          { models: modelsQuery.data?.items ?? [] },
+        );
+        if (synced !== tvcState) updateTvcState(synced);
+      }
+    }
     saveWorkbenchMode(projectId, "tvc");
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("mode", "tvc");
+    nextParams.delete("delivery");
+    nextParams.delete("media");
     nextParams.set("view", next);
     nextParams.delete("stage");
     nextParams.delete("item");
@@ -148,7 +201,7 @@ export function WorkbenchPage() {
     if (!projectId) return;
     saveWorkbenchMode(projectId, nextMode);
     if (nextMode === "tvc") {
-      setTvcView(isTvcView(rawView) ? rawView : "canvas");
+      setTvcView(isTvcView(rawView) ? rawView : "brief");
     } else {
       setKvView(derivedKv);
     }
@@ -157,8 +210,10 @@ export function WorkbenchPage() {
   const enterTvcWithSelectedOutputs = (selectedOutputIds: string[]) => {
     if (project.data && selectedOutputIds.length > 0) {
       updateTvcState(createInitialTvcState(project.data, selectedOutputIds));
+      setTvcView("shots");
+      return;
     }
-    setTvcView("canvas");
+    setTvcView("brief");
   };
 
   if (project.isPending) {
@@ -245,18 +300,62 @@ export function WorkbenchPage() {
           <StageBar mode="kv" current={kvView} completed={kvDone} onChange={setKvView} />
         )}
 
-        <Link to={"/ads/analysis?project=" + encodeURIComponent(detail.id)} className={styles.videoLink}>
-          <BarChart3 size={14} strokeWidth={1.75} aria-hidden />
-          分析与复盘
-        </Link>
+        <div className={styles.adActions}>
+          {mode === "tvc" ? (
+            <>
+              <button
+                type="button"
+                className={styles.toolbarBtn}
+                data-attention={hasAttentionRun ? "true" : undefined}
+                onClick={() => setRunPanelOpen(true)}
+              >
+                <Sparkles size={13} strokeWidth={1.75} aria-hidden />
+                自动编排
+              </button>
+              <button
+                type="button"
+                className={styles.toolbarBtn}
+                data-active={!delivery && tvcView === "canvas" ? "true" : undefined}
+                aria-pressed={!delivery && tvcView === "canvas"}
+                onClick={() => {
+                  if (!delivery && tvcView === "canvas") {
+                    const hasShots = tvcState.versions.some((v) => v.shots.length > 0);
+                    setTvcView(lastFlowView || (hasShots ? "shots" : "brief"));
+                  } else {
+                    setTvcView("canvas");
+                  }
+                }}
+              >
+                <Network size={13} strokeWidth={1.75} aria-hidden />
+                专业画布
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className={styles.videoLink}
+            style={{ background: "transparent", border: 0, cursor: "pointer", padding: 0 }}
+            onClick={() => {
+              setHighlightChunkId(null);
+              setKnowledgeOpen(true);
+            }}
+          >
+            <BookOpen size={14} strokeWidth={1.75} aria-hidden />
+            知识库
+          </button>
+          <Link to={"?" + deliveryParams} className={styles.videoLink} aria-label="当前项目广告投放" aria-current={delivery ? "page" : undefined}>
+            <BarChart3 size={14} strokeWidth={1.75} aria-hidden />
+            广告投放
+          </Link>
+        </div>
       </div>
 
       <div
         className={styles.shell}
         data-collapsed={mode === "kv" ? sidebarCollapsed : undefined}
-        data-full={mode === "tvc" ? "true" : undefined}
+        data-full={mode === "tvc" || delivery ? "true" : undefined}
       >
-        {mode === "kv" ? (
+        {mode === "kv" && !delivery ? (
           <aside id="config-sidebar" className={styles.left} data-collapsed={sidebarCollapsed}>
             {sidebarCollapsed ? (
               <div className={styles.rail}>
@@ -276,7 +375,21 @@ export function WorkbenchPage() {
           </aside>
         ) : null}
         <main className={styles.preview}>
-          {mode === "kv" ? (
+          {reviewPlan && !delivery && (
+            <div className={styles.deliveryReview}>
+              <strong>投放复盘 · {reviewPlan.name}</strong>
+              <span>{reviewPlan.automation?.rejection || reviewPlan.note || (reviewPlan.report ? suggestion(reviewPlan.report) : "调整创意后可重新建立投放计划。")}</span>
+              <Link to={"?" + new URLSearchParams({ mode, view: mode === "kv" ? kvView : tvcView, delivery: "1",
+                ...(reviewPlan.automation?.optimization ? { tab: "automation", agent: reviewPlan.id } : { review: reviewPlan.id }) })}>
+                {reviewPlan.automation?.optimization ? "回到投放优化 Agent" : "查看计划"}
+              </Link>
+            </div>
+          )}
+          {delivery ? (
+            <div className={styles.deliveryWorkspace}>
+              <Recommendation key={detail.id} project={detail} loading={false} embedded />
+            </div>
+          ) : mode === "kv" ? (
             <>
               {kvView === "setup" ? (
                 <div className={styles.setupPreview}>
@@ -309,6 +422,23 @@ export function WorkbenchPage() {
             </>
           ) : (
             <>
+              {tvcView === "brief" ? (
+                <TvcBriefStage
+                  key={detail.id}
+                  detail={detail}
+                  state={tvcState}
+                  reviewPlan={reviewPlan}
+                  onChange={updateTvcState}
+                  onProceedToShots={() => setTvcView("shots")}
+                  onOpenKnowledge={() => {
+                    setHighlightChunkId(null);
+                    setKnowledgeOpen(true);
+                  }}
+                  onOpenRunPanel={() => setRunPanelOpen(true)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenProCanvas={() => setTvcView("canvas")}
+                />
+              ) : null}
               {tvcView === "canvas" ? (
                 <TvcCanvasStage
                   detail={detail}
@@ -316,14 +446,31 @@ export function WorkbenchPage() {
                   onChange={updateTvcState}
                   onOpenShots={() => setTvcView("shots")}
                   onOpenSynthesis={() => setTvcView("synthesis")}
+                  onOpenSynthesisVersion={(versionId) => {
+                    updateTvcState({ ...tvcState, activeVersionId: versionId });
+                    setTvcView("synthesis");
+                  }}
+                  onBackToFlow={() =>
+                    setTvcView(
+                      lastFlowView || (tvcState.versions.some((v) => v.shots.length > 0) ? "shots" : "brief"),
+                    )
+                  }
+                  onOpenSettings={() => setSettingsOpen(true)}
                 />
               ) : null}
               {tvcView === "shots" ? (
                 <TvcShotsStage
                   detail={detail}
                   state={tvcState}
+                  reviewPlan={reviewPlan}
                   onChange={updateTvcState}
                   onProceedToSynthesis={() => setTvcView("synthesis")}
+                  onBackToBrief={() => setTvcView("brief")}
+                  onOpenRunPanel={() => setRunPanelOpen(true)}
+                  onInspectEvidence={(chunkId) => {
+                    setHighlightChunkId(chunkId);
+                    setKnowledgeOpen(true);
+                  }}
                 />
               ) : null}
               {tvcView === "synthesis" ? (
@@ -332,12 +479,49 @@ export function WorkbenchPage() {
                   state={tvcState}
                   onChange={updateTvcState}
                   onBackToShots={() => setTvcView("shots")}
+                  onOpenRunPanel={() => setRunPanelOpen(true)}
+                  onInspectEvidence={(chunkId) => {
+                    setHighlightChunkId(chunkId);
+                    setKnowledgeOpen(true);
+                  }}
                 />
               ) : null}
             </>
           )}
         </main>
       </div>
+
+      <KnowledgeBaseDrawer
+        projectId={detail.id}
+        projectName={detail.name}
+        open={knowledgeOpen}
+        highlightChunkId={highlightChunkId}
+        onClose={() => setKnowledgeOpen(false)}
+        onClearHighlight={() => setHighlightChunkId(null)}
+        onOpenSettings={() => {
+          setKnowledgeOpen(false);
+          setSettingsOpen(true);
+        }}
+      />
+
+      {mode === "tvc" ? (
+        <CreativeRunPanel
+          detail={detail}
+          state={tvcState}
+          providers={providersQuery.data?.items ?? []}
+          open={runPanelOpen}
+          onClose={() => setRunPanelOpen(false)}
+          onApplyRunToCanvas={updateTvcState}
+          onOpenSettings={() => {
+            setRunPanelOpen(false);
+            setSettingsOpen(true);
+          }}
+          onInspectEvidence={(chunkId) => {
+            setHighlightChunkId(chunkId);
+            setKnowledgeOpen(true);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

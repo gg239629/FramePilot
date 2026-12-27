@@ -42,6 +42,8 @@ export function roleForUserAssetKind(kind: Static<typeof UserAssetKind>): Static
   return kind === "PRODUCT" ? "PRODUCT_TRUTH" : "STYLE_REFERENCE";
 }
 
+export * from "./canvas-graph.js";
+export * from "./creative-schemas.js";
 export * from "./legacy-schemas.js";
 
 export * from "./api-schemas.js";

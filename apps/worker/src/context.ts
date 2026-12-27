@@ -10,6 +10,7 @@ import {
   type JobRecord,
   type ProjectRecord,
   type ProviderRecord,
+  type SqliteDatabase,
 } from "@ecomgen/core";
 import { RedisProjectEventBus, type EcomJobPayload } from "@ecomgen/jobs";
 import { buildReasoningModel, GeminiImageProvider, OpenAiCompatibleImageProvider } from "@ecomgen/providers";
@@ -26,6 +27,7 @@ import type { VisionDerivativeCache } from "./vision-cache.js";
  * 执行器模块不直接 import 单例，保证句柄可替换（e2e 注入与未来测试）。
  */
 export interface WorkerContext {
+  readonly database: SqliteDatabase;
   readonly repository: EcomRepository;
   readonly suiteCatalog: SuiteCatalog;
   readonly storage: LocalAssetStore;
@@ -54,6 +56,7 @@ export interface WorkerContext {
 }
 
 export interface WorkerContextInfra {
+  readonly database: SqliteDatabase;
   readonly repository: EcomRepository;
   readonly suiteCatalog: SuiteCatalog;
   readonly storage: LocalAssetStore;
@@ -64,7 +67,7 @@ export interface WorkerContextInfra {
 }
 
 export function createWorkerContext(infra: WorkerContextInfra): WorkerContext {
-  const { repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue } = infra;
+  const { database, repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue } = infra;
 
   async function updateJob(job: JobRecord, patch: Parameters<EcomRepository["updateJob"]>[1]): Promise<void> {
     const updated = repository.updateJob(job.id, patch);
@@ -154,7 +157,7 @@ export function createWorkerContext(infra: WorkerContextInfra): WorkerContext {
   }
 
   return {
-    repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue,
+    database, repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue,
     updateJob, throwIfCancelled, projectFor, providerFor, imageModelForJob, imageGeneratorFor,
     cachedCompressForVision, visionImageContents, visionSourceImage,
     compiledUserTemplates, configuredWebResearch, reviseGenerationPrompt,

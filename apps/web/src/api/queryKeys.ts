@@ -45,4 +45,8 @@ export const qk = {
   editTurn: (id: string) => ["edit-turns", id] as const,
   export: (id: string) => ["exports", id] as const,
   exports: (id: string) => ["projects", id, "exports"] as const,
+  creativeRuns: (projectId: string) => ["projects", projectId, "creative-runs"] as const,
+  creativeRun: (runId: string) => ["creative-runs", runId] as const,
+  knowledgeDocuments: (projectId: string) => ["projects", projectId, "knowledge-documents"] as const,
+  knowledgeDocument: (documentId: string) => ["knowledge-documents", documentId] as const,
 };

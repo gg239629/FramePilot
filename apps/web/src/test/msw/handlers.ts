@@ -382,4 +382,12 @@ export const handlers = [
       headers: { "Content-Type": "application/zip" },
     }),
   ),
+
+  http.get(`${BASE}/projects/:projectId/creative-runs`, () =>
+    HttpResponse.json({ items: [] }),
+  ),
+
+  http.get(`${BASE}/projects/:projectId/knowledge-documents`, () =>
+    HttpResponse.json({ items: [] }),
+  ),
 ];

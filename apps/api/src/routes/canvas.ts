@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { CanvasJobInput } from "@ecomgen/contracts";
-import { requestFingerprint } from "@ecomgen/core";
+import { CanvasSubmitError, submitCanvasJob } from "@ecomgen/core";
 import type { ApiContext } from "../context.js";
 import { ApiError } from "../errors.js";
 import { missing, sendStored } from "../helpers.js";
@@ -13,35 +12,17 @@ export function registerCanvasRoutes(app: FastifyInstance, ctx: ApiContext) {
   const { repository, storage, database, enqueueOrMarkFailed } = ctx;
   app.post("/api/v1/projects/:projectId/canvas-jobs", async (request, reply) => {
     const projectId = parameter(request, "projectId");
-    const project = repository.getProject(projectId);
-    if (!project) missing("project", projectId);
     const input = parseBody(CanvasJobInput, request.body);
-    const provider = repository.getProvider(input.providerId);
-    const model = provider?.models.find((item) => item.id === input.modelId);
-    const supported = model && (input.kind === "video" ? model.videoProtocol === "ark"
-      : input.kind === "image" ? model.imageApiKind === "gemini" || model.imageApiKind === "openai_images"
-      : !model.videoProtocol && !model.imageApiKind && !model.segmentationProtocol);
-    if (!supported || !provider) throw new ApiError(422, "CAPABILITY_UNSUPPORTED", "请在设置中选择与节点类型匹配的模型");
-    if (input.kind === "video" && !input.source) throw new ApiError(400, "VALIDATION_ERROR", "请先连接首帧图片");
-    if ((input.source && (input.references || input.kind === "script")) || (input.kind === "video" && input.references)) {
-      throw new ApiError(400, "VALIDATION_ERROR", "请为视频选择一张首帧，为剧本或画面选择参考素材");
-    }
-    for (const reference of input.references ?? (input.source ? [input.source] : [])) {
-      if (!repository.canvasReferencePath(projectId, reference, storage)) {
-        throw new ApiError(400, "VALIDATION_ERROR", "参考图片已失效或不属于当前项目，请重新选择");
+    let result;
+    try {
+      result = submitCanvasJob({ database, repository, storage, projectId, input });
+    } catch (error) {
+      if (error instanceof CanvasSubmitError) {
+        const code = error.code === "BUDGET_EXCEEDED" ? "CONFLICT" : error.code as ConstructorParameters<typeof ApiError>[1];
+        throw new ApiError(error.statusCode, code, error.message);
       }
+      throw error;
     }
-    const fingerprint = requestFingerprint({ type: "CANVAS", projectId, input });
-    const result = database.transaction(() => {
-      const existing = repository.findJobByFingerprint(projectId, fingerprint);
-      if (existing) return { job: existing, created: false };
-      const job = repository.createJob({
-        id: randomUUID(), projectId, storyboardItemId: null, type: "CANVAS",
-        input: { ...input, baseUrl: provider.baseUrl }, providerId: provider.id, modelId: input.modelId,
-        requestFingerprint: fingerprint, estimatedCost: { status: "UNKNOWN", unit: "provider-defined" },
-      });
-      return { job, created: true };
-    })();
     if (result.created) await enqueueOrMarkFailed(result.job, "canvas");
     return reply.code(202).send(result.job);
   });
@@ -57,6 +38,13 @@ export function registerCanvasRoutes(app: FastifyInstance, ctx: ApiContext) {
     const job = completed(id);
     if (job.kind !== "script") missing("script", id);
     return JSON.parse((await storage.read(storage.canvasPath(job.projectId, id, "script"))).toString("utf8"));
+  });
+
+  app.get("/api/v1/canvas-jobs/:jobId/text", async (request) => {
+    const id = parameter(request, "jobId");
+    const job = completed(id);
+    if (job.kind !== "text") missing("text", id);
+    return JSON.parse((await storage.read(storage.canvasPath(job.projectId, id, "text"))).toString("utf8"));
   });
 
   app.get("/api/v1/files/canvas/:jobId", async (request, reply) => {

@@ -103,6 +103,8 @@ export class JobRepository {
         this.db.prepare("UPDATE print_packs SET status='QUEUED',error_json=NULL,updated_at=? WHERE job_id=?").run(updatedAt, row.id);
         // 起稿槽位同理：Job 回到 QUEUED，槽位也回到 QUEUED，否则刷新后批次会永远停在 RUNNING。
         this.db.prepare("UPDATE draft_slots SET status='QUEUED',error_json=NULL,updated_at=? WHERE job_id=? AND status='RUNNING'").run(updatedAt, row.id);
+        // 创作编排步骤：已有远端 providerTaskId 或尚未发出外部请求的步骤随 Job 重新排队，沿用同一 job_id。
+        this.db.prepare("UPDATE creative_steps SET status='QUEUED',error_json=NULL,updated_at=? WHERE job_id=? AND status IN ('RUNNING','WAITING_JOB')").run(updatedAt, row.id);
       }
       for (const row of unverifiable) {
         this.db.prepare("UPDATE layer_plans SET status='FAILED',error_json=?,updated_at=? WHERE job_id=?").run(unknownMessage, updatedAt, row.id);
@@ -110,6 +112,22 @@ export class JobRepository {
         this.db.prepare("UPDATE layer_exports SET status='FAILED',error_json=?,updated_at=? WHERE job_id=? AND psd_storage_path IS NULL").run(unknownMessage, updatedAt, row.id);
         // 上游结果未知：槽位记为 FAILED，由用户显式走 retry-failed 补偿；已成功槽位不受影响。
         this.db.prepare("UPDATE draft_slots SET status='FAILED',error_json=?,updated_at=? WHERE job_id=? AND status='RUNNING'").run(unknownMessage, updatedAt, row.id);
+        // 创作编排：已发出外部请求但未拿到 providerTaskId 时崩溃，停止自动重试，转人工核实。
+        const linkedSteps = this.db.prepare("SELECT id, run_id, shot_id, step FROM creative_steps WHERE job_id=?").all(row.id) as Array<{ id: string; run_id: string; shot_id: string; step: string }>;
+        for (const step of linkedSteps) {
+          this.db.prepare("UPDATE creative_steps SET status='AWAITING_INPUT',error_json=?,updated_at=? WHERE id=?").run(unknownMessage, updatedAt, step.id);
+          const pendingAction = JSON.stringify({
+            kind: "MANUAL_VERIFY_EXTERNAL_SUBMISSION",
+            jobId: String(row.id),
+            stepId: step.id,
+            shotId: step.shot_id,
+            step: step.step,
+            message: "已发起外部生成请求但在收到任务编号前发生中断，请先在服务商后台核实是否已提交，切勿自动重试。",
+          });
+          this.db.prepare(
+            "UPDATE creative_runs SET status='AWAITING_MANUAL_REVIEW',pause_reason='EXTERNAL_SUBMIT_UNCERTAIN',pending_action_json=?,updated_at=? WHERE id=? AND status NOT IN ('CANCELLED','SUCCEEDED')",
+          ).run(pendingAction, updatedAt, step.run_id);
+        }
       }
     });
     write();

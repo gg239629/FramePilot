@@ -748,6 +748,20 @@ paths:
                 $ref: "#/components/schemas/CanvasScript"
         "404":
           $ref: "#/components/responses/NotFound"
+  /canvas-jobs/{jobId}/text:
+    parameters:
+      - $ref: "#/components/parameters/JobId"
+    get:
+      operationId: getCanvasText
+      responses:
+        "200":
+          description: Generated text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanvasText"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /files/canvas/{jobId}:
     parameters:
       - $ref: "#/components/parameters/JobId"
@@ -2307,5 +2321,309 @@ paths:
               schema:
                 type: string
                 format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/creative-runs:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: createCreativeRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCreativeRunInput"
+      responses:
+        "200":
+          description: Reused existing creative run for idempotency key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "201":
+          description: Creative run created with immutable snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    get:
+      operationId: listCreativeRuns
+      parameters:
+        - name: versionId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: branchId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Creative runs for the project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRunList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /creative-runs/{runId}:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    get:
+      operationId: getCreativeRun
+      responses:
+        "200":
+          description: Full creative run status, steps, reviews, budget and context audits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /creative-runs/{runId}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    post:
+      operationId: confirmCreativeRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmCreativeRunInput"
+      responses:
+        "200":
+          description: Confirmation or evidence action applied idempotently.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /creative-runs/{runId}/pause:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    post:
+      operationId: pauseCreativeRun
+      responses:
+        "200":
+          description: Creative run paused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /creative-runs/{runId}/resume:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    post:
+      operationId: resumeCreativeRun
+      responses:
+        "200":
+          description: Creative run resumed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /creative-runs/{runId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    post:
+      operationId: cancelCreativeRun
+      responses:
+        "200":
+          description: Creative run cancelled and queued jobs stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /creative-runs/{runId}/repair:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+    post:
+      operationId: repairCreativeRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepairCreativeRunInput"
+      responses:
+        "200":
+          description: Targeted shot repair applied or queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /creative-runs/{runId}/shots/{shotId}:
+    parameters:
+      - $ref: "#/components/parameters/CreativeRunId"
+      - $ref: "#/components/parameters/ShotId"
+    patch:
+      operationId: patchCreativeRunShot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchCreativeRunShotInput"
+      responses:
+        "200":
+          description: Shot edited and revision incremented.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreativeRun"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/knowledge-documents:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listKnowledgeDocuments
+      responses:
+        "200":
+          description: Knowledge documents in project scope plus shared platform rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocumentList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createKnowledgeDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeDocumentInput"
+      responses:
+        "201":
+          description: Knowledge document ingested and indexed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /knowledge-documents/{documentId}:
+    parameters:
+      - $ref: "#/components/parameters/KnowledgeDocumentId"
+    get:
+      operationId: getKnowledgeDocument
+      responses:
+        "200":
+          description: Knowledge document with chunks and source offsets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocument"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateKnowledgeDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateKnowledgeDocumentInput"
+      responses:
+        "200":
+          description: Document versioned or status updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/knowledge-search:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: searchKnowledge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeSearchInput"
+      responses:
+        "200":
+          description: Hybrid BM25 + vector RRF search result with degradation notice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeSearchResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/knowledge-reindex:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: reindexKnowledge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelRef"
+      responses:
+        "200":
+          description: Rebuilt embeddings for active chunks in the project.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reindexedChunks:
+                    type: integer
+                  modelId:
+                    type: string
+                  dimensions:
+                    type: integer
+                required:
+                  - reindexedChunks
+                  - modelId
+                  - dimensions
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "404":
           $ref: "#/components/responses/NotFound"

@@ -9,6 +9,8 @@ export const SSE_EVENT_NAMES = [
   "edit-turn.updated",
   "export.updated",
   "provider.updated",
+  "creative-run.updated",
+  "knowledge.updated",
 ] as const;
 
 export type SseEventName = (typeof SSE_EVENT_NAMES)[number];
@@ -63,6 +65,14 @@ export function invalidateKeysForEvent(
         : [qk.exports(projectId), qk.project(projectId)];
     case "provider.updated":
       return [qk.providers];
+    case "creative-run.updated":
+      return resourceId
+        ? [qk.creativeRuns(projectId), qk.creativeRun(resourceId)]
+        : [qk.creativeRuns(projectId)];
+    case "knowledge.updated":
+      return resourceId
+        ? [qk.knowledgeDocuments(projectId), qk.knowledgeDocument(resourceId), qk.creativeRuns(projectId)]
+        : [qk.knowledgeDocuments(projectId), qk.creativeRuns(projectId)];
     default:
       return [];
   }

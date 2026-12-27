@@ -7,8 +7,7 @@ import styles from "./AppTopbar.module.css";
 
 const sections = [
   { id: "home", path: "/", label: "工作台" },
-  { id: "analysis", path: "/ads/analysis", label: "素材分析" },
-  { id: "recommendation", path: "/ads/recommendation", label: "投放推荐" },
+  { id: "recommendation", path: "/ads/recommendation", label: "广告投放" },
   { id: "library", path: "/library", label: "资产库" },
   { id: "forge", path: "/suite-forge", label: "套图工坊" },
   { id: "patterns", path: "/patterns", label: "花型工坊" },
@@ -30,9 +29,15 @@ export function AppTopbar({ current, settingsOpen, onSettingsOpenChange }: AppTo
   const project = current === "workbench"
     ? location.pathname.split("/")[2]
     : new URLSearchParams(location.search).get("project");
+  const delivery = new URLSearchParams(location.search);
+  delivery.set("delivery", "1");
+  delivery.delete("review");
+  delivery.delete("media");
   const links = sections.map((item) => ({
     ...item,
-    target: project && item.path.startsWith("/ads/")
+    target: current === "workbench" && item.id === "recommendation"
+      ? location.pathname + "?" + delivery
+      : project && item.path.startsWith("/ads/")
       ? item.path + "?project=" + encodeURIComponent(project)
       : item.path,
   }));

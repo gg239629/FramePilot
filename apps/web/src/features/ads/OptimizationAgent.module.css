@@ -1,0 +1,52 @@
+.agent, .callout, .verdict, .agent label { display: grid; gap: 14px; min-width: 0; }
+.agent { color: var(--text-1); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.head, .head strong, .agent nav, .agent nav button, .agent a, .warning { display: flex; gap: 8px; align-items: center; }
+.head { justify-content: space-between; flex-wrap: wrap; }
+.head strong { font-size: 17px; }
+.head svg, .agent a, .agent summary { color: var(--accent-hover); }
+.agent a { text-decoration: none; }
+.agent span, .agent label, .agent details { color: var(--text-2); }
+.agent label { gap: 6px; }
+.agent nav { background: var(--bg-2); padding: 4px; border-radius: 10px; }
+.agent nav button {
+  color: var(--text-2); flex: 1; background: transparent; border: none; border-radius: 8px; font: inherit;
+  justify-content: center; padding: 10px 4px; cursor: pointer;
+}
+.agent nav button:disabled { opacity: .48; cursor: default; }
+.agent nav button[aria-current] { color: var(--accent-hover); background: var(--accent-subtle); font-weight: 600; }
+.agent nav b { font-size: 12px; }
+.agent nav svg { color: #75d8bc; }
+.agent nav button:focus-visible { outline: 2px solid var(--accent); }
+.signal, .funnel, .compare > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
+.signal, .compare, .funnel, .callout, .verdict { border: 1px solid var(--line-1); border-radius: 12px; background: var(--bg-1); }
+.signal, .funnel { padding: 16px 0; }
+.signal > div, .funnel > div { padding: 0 14px; display: grid; gap: 6px; }
+.signal > div + div, .funnel > div + div { border-left: 1px solid var(--line-1); }
+.signal strong { font-size: 23px; font-weight: 600; letter-spacing: -.03em; }
+.signal > div:last-child strong { color: var(--accent-hover); }
+.funnel strong { font-size: 17px; }
+.callout, .verdict { padding: 18px; gap: 9px; line-height: 1.65; }
+.callout { background: var(--accent-subtle); border-color: var(--accent-line); }
+.callout > strong, .verdict > strong { font-size: 16px; }
+.callout p, .agent details p { margin: 0; }
+.agent summary { cursor: pointer; }
+.agent details p { padding-top: 10px; line-height: 1.65; }
+.warning { color: var(--accent-hover); }
+.visuals, .inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.visuals > div { height: 200px; min-height: 0; }
+.visuals strong { font-size: 15px; }
+.inputs :global(.ant-input-number) { width: 100%; }
+.compare > div { padding: 12px 16px; }
+.compare > div + div { border-top: 1px solid var(--line-1); }
+.compare > div > :last-child { color: #79d9bf; }
+.verdict { border-color: #79d9bf3b; background: #79d9bf0a; }
+.verdict strong { color: #79d9bf; }
+.agent :global(.ant-btn-primary:not(:disabled)) span { color: #1c120d; font-weight: 600; }
+@media (max-width: 480px) {
+  .agent nav button { font-size: 12px; gap: 4px; }
+  .signal > div, .funnel > div { padding: 0 8px; }
+  .signal strong { font-size: 17px; }
+  .visuals > div { height: 160px; }
+  .visuals strong { font-size: 13px; }
+  .compare > div { padding: 10px; }
+}

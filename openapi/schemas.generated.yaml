@@ -123,6 +123,8 @@ components:
       type: string
       enum:
         - CANVAS
+        - CREATIVE_ORCHESTRATE
+        - CREATIVE_REVIEW
         - PLAN
         - COPYWRITE
         - GENERATE
@@ -256,6 +258,8 @@ components:
             - provider.updated
             - layer-plan.updated
             - layer-export.updated
+            - creative-run.updated
+            - knowledge.updated
         projectId:
           format: uuid
           type: string
@@ -263,6 +267,25 @@ components:
           format: date-time
           type: string
         data: {}
+    ModelPricing:
+      type: object
+      properties:
+        currency:
+          minLength: 1
+          maxLength: 16
+          type: string
+        perImageCents:
+          minimum: 0
+          type: integer
+        perVideoSecondCents:
+          minimum: 0
+          type: integer
+        per1kInputTokensCents:
+          minimum: 0
+          type: integer
+        per1kOutputTokensCents:
+          minimum: 0
+          type: integer
     ModelCapabilities:
       type: object
       required:
@@ -280,6 +303,12 @@ components:
           type: boolean
         supportsStructuredOutput:
           type: boolean
+        supportsVisualReview:
+          type: boolean
+        contextWindowTokens:
+          minimum: 1024
+          maximum: 2000000
+          type: integer
         imageApiKind:
           anyOf:
             - const: openai_images
@@ -292,6 +321,13 @@ components:
         videoProtocol:
           const: ark
           type: string
+        embeddingProtocol:
+          const: openai_embeddings
+          type: string
+        embeddingDimensions:
+          minimum: 16
+          maximum: 8192
+          type: integer
         segmentationProtocol:
           description: Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
           type: string
@@ -301,6 +337,25 @@ components:
             - seedream_layerize
             - gitee_sam3
             - gemini_layerize
+        pricing:
+          type: object
+          properties:
+            currency:
+              minLength: 1
+              maxLength: 16
+              type: string
+            perImageCents:
+              minimum: 0
+              type: integer
+            perVideoSecondCents:
+              minimum: 0
+              type: integer
+            per1kInputTokensCents:
+              minimum: 0
+              type: integer
+            per1kOutputTokensCents:
+              minimum: 0
+              type: integer
     ModelDefinition:
       type: object
       allOf:
@@ -327,6 +382,12 @@ components:
               type: boolean
             supportsStructuredOutput:
               type: boolean
+            supportsVisualReview:
+              type: boolean
+            contextWindowTokens:
+              minimum: 1024
+              maximum: 2000000
+              type: integer
             imageApiKind:
               anyOf:
                 - const: openai_images
@@ -339,6 +400,13 @@ components:
             videoProtocol:
               const: ark
               type: string
+            embeddingProtocol:
+              const: openai_embeddings
+              type: string
+            embeddingDimensions:
+              minimum: 16
+              maximum: 8192
+              type: integer
             segmentationProtocol:
               description: Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
               type: string
@@ -348,6 +416,25 @@ components:
                 - seedream_layerize
                 - gitee_sam3
                 - gemini_layerize
+            pricing:
+              type: object
+              properties:
+                currency:
+                  minLength: 1
+                  maxLength: 16
+                  type: string
+                perImageCents:
+                  minimum: 0
+                  type: integer
+                perVideoSecondCents:
+                  minimum: 0
+                  type: integer
+                per1kInputTokensCents:
+                  minimum: 0
+                  type: integer
+                per1kOutputTokensCents:
+                  minimum: 0
+                  type: integer
     Asset:
       type: object
       required:
@@ -419,8 +506,23 @@ components:
           type: string
           enum:
             - script
+            - text
             - image
             - video
+        plan:
+          type: boolean
+        imageResolution:
+          type: string
+          enum:
+            - 1K
+            - 2K
+            - 4K
+        videoResolution:
+          type: string
+          enum:
+            - 480p
+            - 720p
+            - 1080p
         providerId:
           format: uuid
           type: string
@@ -511,7 +613,7 @@ components:
           type: string
         shots:
           minItems: 1
-          maxItems: 15
+          maxItems: 8
           type: array
           items:
             additionalProperties: false
@@ -522,6 +624,10 @@ components:
               - dialogue
               - seconds
             properties:
+              shotId:
+                minLength: 1
+                maxLength: 128
+                type: string
               visual:
                 minLength: 1
                 maxLength: 2000
@@ -534,7 +640,56 @@ components:
                 maxLength: 500
                 type: string
               seconds:
-                minimum: 1
+                minimum: 4
+                maximum: 15
+                type: integer
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScriptClaim"
+    CanvasText:
+      additionalProperties: false
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          minLength: 1
+          maxLength: 16000
+          pattern: \S
+          type: string
+        nodes:
+          minItems: 1
+          maxItems: 16
+          type: array
+          items:
+            additionalProperties: false
+            type: object
+            required:
+              - kind
+              - prompt
+              - inputs
+            properties:
+              kind:
+                type: string
+                enum:
+                  - prompt
+                  - text2img
+                  - img2vid
+                  - audio
+              prompt:
+                maxLength: 4000
+                type: string
+              inputs:
+                maxItems: 6
+                uniqueItems: true
+                type: array
+                items:
+                  minimum: 0
+                  maximum: 15
+                  type: integer
+              durationSec:
+                minimum: 4
                 maximum: 15
                 type: integer
     CopywritingResult:
@@ -1618,6 +1773,53 @@ components:
           anyOf:
             - $ref: "#/components/schemas/LayerBbox"
             - type: "null"
+    LegacyCanvasScript:
+      additionalProperties: false
+      type: object
+      required:
+        - summary
+        - shots
+      properties:
+        summary:
+          minLength: 1
+          maxLength: 1000
+          type: string
+        shots:
+          minItems: 1
+          maxItems: 15
+          type: array
+          items:
+            additionalProperties: false
+            type: object
+            required:
+              - visual
+              - motion
+              - dialogue
+              - seconds
+            properties:
+              shotId:
+                minLength: 1
+                maxLength: 128
+                type: string
+              visual:
+                minLength: 1
+                maxLength: 2000
+                type: string
+              motion:
+                minLength: 1
+                maxLength: 1000
+                type: string
+              dialogue:
+                maxLength: 500
+                type: string
+              seconds:
+                minimum: 1
+                maximum: 15
+                type: integer
+        claims:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScriptClaim"
     LibraryAsset:
       type: object
       required:
@@ -1728,6 +1930,12 @@ components:
           type: boolean
         supportsStructuredOutput:
           type: boolean
+        supportsVisualReview:
+          type: boolean
+        contextWindowTokens:
+          minimum: 1024
+          maximum: 2000000
+          type: integer
         imageApiKind:
           anyOf:
             - const: openai_images
@@ -1740,6 +1948,13 @@ components:
         videoProtocol:
           const: ark
           type: string
+        embeddingProtocol:
+          const: openai_embeddings
+          type: string
+        embeddingDimensions:
+          minimum: 16
+          maximum: 8192
+          type: integer
         segmentationProtocol:
           description: Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.
           type: string
@@ -1749,6 +1964,8 @@ components:
             - seedream_layerize
             - gitee_sam3
             - gemini_layerize
+        pricing:
+          $ref: "#/components/schemas/ModelPricing"
     ModelRef:
       type: object
       required:
@@ -3268,12 +3485,14 @@ components:
           minLength: 1
           type: string
         kind:
-          description: segmentation probes the declared segmentation API with zero cost.
+          description: segmentation and embedding probe connectivity with zero generation cost.
           type: string
           enum:
             - reasoning
             - image
             - segmentation
+            - embedding
+            - visual_review
     UpdateAssetInput:
       type: object
       properties:
@@ -3328,6 +3547,1481 @@ components:
           format: binary
           description: 同一人正面清晰人像，仅支持图片文件。
           type: string
+    CreativeRunStatus:
+      type: string
+      enum:
+        - QUEUED
+        - RUNNING
+        - AWAITING_CONFIRMATION
+        - AWAITING_EVIDENCE
+        - AWAITING_MANUAL_REVIEW
+        - PAUSED
+        - SUCCEEDED
+        - FAILED
+        - CANCELLED
+    CreativeStepName:
+      type: string
+      enum:
+        - PARSE_BRIEF
+        - RETRIEVE_EVIDENCE
+        - ASSEMBLE_CONTEXT
+        - GENERATE_SCRIPT
+        - VALIDATE_SCRIPT
+        - CONFIRM_PLAN
+        - GENERATE_FRAME
+        - REVIEW_FRAME
+        - REPAIR_FRAME
+        - GENERATE_VIDEO
+        - REVIEW_VIDEO
+        - REPAIR_VIDEO
+        - DELIVER
+    CreativeStepStatus:
+      type: string
+      enum:
+        - PENDING
+        - QUEUED
+        - RUNNING
+        - WAITING_JOB
+        - AWAITING_INPUT
+        - SUCCEEDED
+        - FAILED
+        - CANCELLED
+        - SKIPPED
+    CreativeEnqueueState:
+      type: string
+      enum:
+        - NOT_NEEDED
+        - PENDING_ENQUEUE
+        - ENQUEUED
+        - DISPATCH_FAILED
+    KnowledgeCategory:
+      type: string
+      enum:
+        - PRODUCT_FACT
+        - BRAND_GUIDELINE
+        - PLATFORM_RULE
+        - HISTORICAL_CREATIVE
+    KnowledgeDocumentStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - INACTIVE
+        - REVOKED
+    ReviewVerdict:
+      type: string
+      enum:
+        - PASS
+        - NEEDS_REPAIR
+        - NEEDS_MANUAL_REVIEW
+    ReviewStage:
+      type: string
+      enum:
+        - FRAME
+        - VIDEO
+    ShotChangeKind:
+      type: string
+      enum:
+        - visual
+        - frame
+        - motion
+        - duration
+        - dialogue
+        - subtitle
+    ScriptClaim:
+      type: object
+      required:
+        - claimId
+        - shotId
+        - claimText
+        - evidenceIds
+      properties:
+        claimId:
+          minLength: 1
+          maxLength: 64
+          type: string
+        shotId:
+          minLength: 1
+          maxLength: 64
+          type: string
+        claimText:
+          minLength: 1
+          maxLength: 500
+          type: string
+        evidenceIds:
+          maxItems: 10
+          type: array
+          items:
+            minLength: 1
+            maxLength: 128
+            type: string
+        verified:
+          type: boolean
+        issues:
+          type: array
+          items:
+            type: string
+    ScriptValidationIssue:
+      type: object
+      required:
+        - code
+        - field
+        - expected
+        - actual
+        - message
+        - severity
+        - hardBlock
+      properties:
+        code:
+          minLength: 1
+          type: string
+        shotId:
+          anyOf:
+            - type: string
+            - type: "null"
+        field:
+          minLength: 1
+          type: string
+        expected:
+          type: string
+        actual:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum:
+            - error
+            - warning
+        hardBlock:
+          type: boolean
+    CreativeSnapshotNode:
+      type: object
+      required:
+        - id
+        - kind
+        - title
+        - prompt
+        - model
+      properties:
+        id:
+          minLength: 1
+          maxLength: 128
+          type: string
+        kind:
+          type: string
+          enum:
+            - material
+            - prompt
+            - cast
+            - product
+            - text2img
+            - img2vid
+            - audio
+            - output
+        title:
+          maxLength: 200
+          type: string
+        branchId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        shotId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        materialRole:
+          type: string
+          enum:
+            - actor
+            - product
+            - scene
+        scriptShotIndex:
+          minimum: 0
+          maximum: 15
+          type: integer
+        reference:
+          type: object
+          required:
+            - kind
+            - id
+          properties:
+            kind:
+              type: string
+              enum:
+                - asset
+                - output
+                - canvas
+                - portrait
+                - face
+            id:
+              format: uuid
+              type: string
+        prompt:
+          maxLength: 16000
+          type: string
+        model:
+          maxLength: 300
+          type: string
+        aspectRatio:
+          type: string
+          enum:
+            - 9:16
+            - 16:9
+            - 1:1
+        durationSec:
+          minimum: 1
+          maximum: 60
+          type: integer
+        jobId:
+          format: uuid
+          type: string
+        status:
+          type: string
+          enum:
+            - IDLE
+            - RENDERING
+            - READY
+    CreativeSnapshotEdge:
+      type: object
+      required:
+        - id
+        - fromNodeId
+        - toNodeId
+      properties:
+        id:
+          minLength: 1
+          maxLength: 128
+          type: string
+        fromNodeId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        toNodeId:
+          minLength: 1
+          maxLength: 128
+          type: string
+    CreativeSnapshotShot:
+      type: object
+      required:
+        - shotId
+        - revision
+        - durationSec
+        - visualDesc
+        - motionPrompt
+        - dialogue
+      properties:
+        shotId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        revision:
+          minimum: 1
+          type: integer
+        durationSec:
+          minimum: 1
+          maximum: 60
+          type: integer
+        visualDesc:
+          maxLength: 4000
+          type: string
+        motionPrompt:
+          maxLength: 2000
+          type: string
+        dialogue:
+          maxLength: 1000
+          type: string
+        subtitleOverlay:
+          maxLength: 500
+          type: string
+        locked:
+          type: boolean
+        frameSourceKind:
+          type: string
+          enum:
+            - OUTPUT
+            - ASSET
+            - MODEL_PORTRAIT
+            - CANVAS
+            - NONE
+        frameSourceId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        frameJobId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        videoJobId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        imageModel:
+          maxLength: 300
+          type: string
+        videoModel:
+          maxLength: 300
+          type: string
+        evidenceIds:
+          type: array
+          items:
+            minLength: 1
+            type: string
+        reviewRequired:
+          type: boolean
+        staleVideo:
+          type: boolean
+    CreativeModelSelection:
+      type: object
+      properties:
+        scriptModel:
+          anyOf:
+            - maxLength: 300
+              type: string
+            - type: "null"
+        imageModel:
+          anyOf:
+            - maxLength: 300
+              type: string
+            - type: "null"
+        videoModel:
+          anyOf:
+            - maxLength: 300
+              type: string
+            - type: "null"
+        embeddingModel:
+          anyOf:
+            - maxLength: 300
+              type: string
+            - type: "null"
+        reviewModel:
+          anyOf:
+            - maxLength: 300
+              type: string
+            - type: "null"
+    CreativeSnapshot:
+      type: object
+      required:
+        - schemaVersion
+        - projectId
+        - versionId
+        - branchId
+        - brief
+        - models
+        - assets
+        - nodes
+        - edges
+        - shots
+        - budget
+      properties:
+        schemaVersion:
+          minimum: 1
+          type: integer
+        projectId:
+          format: uuid
+          type: string
+        versionId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        branchId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        productId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        rootNodeId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        targetNodeIds:
+          type: array
+          items:
+            minLength: 1
+            maxLength: 128
+            type: string
+        skipScript:
+          type: boolean
+        brief:
+          type: object
+          required:
+            - prompt
+            - platform
+            - ratio
+            - durationSec
+          properties:
+            prompt:
+              maxLength: 16000
+              type: string
+            platform:
+              maxLength: 40
+              type: string
+            ratio:
+              type: string
+              enum:
+                - 9:16
+                - 16:9
+                - 1:1
+            durationSec:
+              minimum: 4
+              maximum: 60
+              type: integer
+            style:
+              maxLength: 80
+              type: string
+            storySummary:
+              maxLength: 2000
+              type: string
+        models:
+          $ref: "#/components/schemas/CreativeModelSelection"
+        assets:
+          type: array
+          items:
+            type: object
+            required:
+              - kind
+              - id
+              - role
+            properties:
+              kind:
+                type: string
+                enum:
+                  - asset
+                  - output
+                  - canvas
+                  - portrait
+                  - face
+              id:
+                format: uuid
+                type: string
+              role:
+                type: string
+                enum:
+                  - actor
+                  - product
+                  - scene
+              version:
+                maxLength: 128
+                type: string
+              description:
+                maxLength: 2000
+                type: string
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeSnapshotNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeSnapshotEdge"
+        shots:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeSnapshotShot"
+        budget:
+          type: object
+          required:
+            - capCents
+            - currency
+          properties:
+            capCents:
+              anyOf:
+                - minimum: 0
+                  type: integer
+                - type: "null"
+            currency:
+              minLength: 1
+              maxLength: 16
+              type: string
+            maxRepairRoundsPerShot:
+              minimum: 0
+              maximum: 5
+              type: integer
+    CreateCreativeRunInput:
+      type: object
+      required:
+        - versionId
+        - branchId
+        - snapshot
+      properties:
+        versionId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        branchId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        productId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        rootNodeId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        targetNodeIds:
+          type: array
+          items:
+            minLength: 1
+            maxLength: 128
+            type: string
+        skipScript:
+          type: boolean
+        autoStart:
+          type: boolean
+        idempotencyKey:
+          minLength: 1
+          maxLength: 128
+          type: string
+        snapshot:
+          $ref: "#/components/schemas/CreativeSnapshot"
+    ConfirmCreativeRunInput:
+      type: object
+      required:
+        - expectedRevision
+        - idempotencyKey
+      properties:
+        expectedRevision:
+          minimum: 1
+          type: integer
+        idempotencyKey:
+          minLength: 1
+          maxLength: 128
+          type: string
+        action:
+          type: string
+          enum:
+            - CONFIRM
+            - SUPPLEMENT_EVIDENCE
+            - REWRITE_BRIEF
+            - APPROVE_DELIVERY
+            - RESOLVE_MANUAL
+        budgetCapCents:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+        budgetCurrency:
+          minLength: 1
+          maxLength: 16
+          type: string
+        supplementText:
+          maxLength: 20000
+          type: string
+        supplementTitle:
+          maxLength: 200
+          type: string
+        rewrittenPrompt:
+          maxLength: 16000
+          type: string
+        approvedShotIds:
+          type: array
+          items:
+            minLength: 1
+            type: string
+        note:
+          maxLength: 1000
+          type: string
+    RepairCreativeRunInput:
+      type: object
+      required:
+        - shotId
+        - expectedRevision
+        - idempotencyKey
+        - changeKind
+      properties:
+        shotId:
+          minLength: 1
+          maxLength: 128
+          type: string
+        expectedRevision:
+          minimum: 1
+          type: integer
+        idempotencyKey:
+          minLength: 1
+          maxLength: 128
+          type: string
+        changeKind:
+          $ref: "#/components/schemas/ShotChangeKind"
+        instruction:
+          maxLength: 4000
+          type: string
+        visualDesc:
+          maxLength: 4000
+          type: string
+        motionPrompt:
+          maxLength: 2000
+          type: string
+        dialogue:
+          maxLength: 1000
+          type: string
+        subtitleOverlay:
+          maxLength: 500
+          type: string
+        durationSec:
+          minimum: 4
+          maximum: 15
+          type: integer
+    PatchCreativeRunShotInput:
+      type: object
+      required:
+        - expectedRevision
+      properties:
+        expectedRevision:
+          minimum: 1
+          type: integer
+        changeKind:
+          $ref: "#/components/schemas/ShotChangeKind"
+        visualDesc:
+          maxLength: 4000
+          type: string
+        motionPrompt:
+          maxLength: 2000
+          type: string
+        dialogue:
+          maxLength: 1000
+          type: string
+        subtitleOverlay:
+          maxLength: 500
+          type: string
+        durationSec:
+          minimum: 4
+          maximum: 15
+          type: integer
+        locked:
+          type: boolean
+        evidenceIds:
+          type: array
+          items:
+            minLength: 1
+            type: string
+    CreativeStep:
+      type: object
+      required:
+        - id
+        - runId
+        - nodeId
+        - shotId
+        - revision
+        - step
+        - attempt
+        - status
+        - jobId
+        - enqueueState
+        - inputSummary
+        - output
+        - error
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          format: uuid
+          type: string
+        runId:
+          format: uuid
+          type: string
+        nodeId:
+          type: string
+        shotId:
+          type: string
+        revision:
+          minimum: 1
+          type: integer
+        step:
+          $ref: "#/components/schemas/CreativeStepName"
+        attempt:
+          minimum: 1
+          type: integer
+        status:
+          $ref: "#/components/schemas/CreativeStepStatus"
+        jobId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        enqueueState:
+          $ref: "#/components/schemas/CreativeEnqueueState"
+        inputSummary:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        output:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        error:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+    CreativeBudgetEntry:
+      type: object
+      required:
+        - id
+        - runId
+        - stepId
+        - jobId
+        - entryType
+        - status
+        - amountCents
+        - currency
+        - providerId
+        - modelId
+        - units
+        - createdAt
+      properties:
+        id:
+          format: uuid
+          type: string
+        runId:
+          format: uuid
+          type: string
+        stepId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        jobId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        entryType:
+          type: string
+          enum:
+            - RESERVE
+            - SETTLE
+            - RELEASE
+        status:
+          type: string
+          enum:
+            - KNOWN
+            - UNKNOWN
+        amountCents:
+          anyOf:
+            - type: integer
+            - type: "null"
+        currency:
+          type: string
+        providerId:
+          anyOf:
+            - type: string
+            - type: "null"
+        modelId:
+          anyOf:
+            - type: string
+            - type: "null"
+        units:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        createdAt:
+          format: date-time
+          type: string
+    CreativeBudgetSummary:
+      type: object
+      required:
+        - capCents
+        - reservedCents
+        - settledCents
+        - remainingCents
+        - currency
+        - pricingStatus
+        - entries
+      properties:
+        capCents:
+          anyOf:
+            - minimum: 0
+              type: integer
+            - type: "null"
+        reservedCents:
+          minimum: 0
+          type: integer
+        settledCents:
+          minimum: 0
+          type: integer
+        remainingCents:
+          anyOf:
+            - type: integer
+            - type: "null"
+        currency:
+          type: string
+        pricingStatus:
+          type: string
+          enum:
+            - KNOWN
+            - UNKNOWN
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeBudgetEntry"
+    CreativeReviewIssue:
+      type: object
+      required:
+        - code
+        - category
+        - severity
+        - message
+      properties:
+        code:
+          type: string
+        category:
+          type: string
+          enum:
+            - PRODUCT_COLOR
+            - PRODUCT_SHAPE
+            - CHARACTER_CONTINUITY
+            - SCENE_MATCH
+            - VISIBLE_COPY
+            - VISUAL_ARTIFACT
+            - REVIEW_UNAVAILABLE
+        severity:
+          type: string
+          enum:
+            - error
+            - warning
+        message:
+          type: string
+        field:
+          type: string
+    VisualReviewModelOutput:
+      type: object
+      required:
+        - verdict
+        - confidence
+        - issues
+        - evidence
+      properties:
+        verdict:
+          $ref: "#/components/schemas/ReviewVerdict"
+        confidence:
+          minimum: 0
+          maximum: 1
+          type: number
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeReviewIssue"
+        evidence:
+          type: array
+          items:
+            type: string
+        suggestedFix:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+    CreativeReview:
+      type: object
+      required:
+        - id
+        - runId
+        - shotId
+        - revision
+        - stage
+        - verdict
+        - confidence
+        - issues
+        - evidence
+        - suggestedFix
+        - sampledTimestampsSec
+        - reviewerModelId
+        - sourceJobId
+        - assetHash
+        - createdAt
+      properties:
+        id:
+          format: uuid
+          type: string
+        runId:
+          format: uuid
+          type: string
+        shotId:
+          type: string
+        revision:
+          minimum: 1
+          type: integer
+        stage:
+          $ref: "#/components/schemas/ReviewStage"
+        verdict:
+          $ref: "#/components/schemas/ReviewVerdict"
+        confidence:
+          minimum: 0
+          maximum: 1
+          type: number
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeReviewIssue"
+        evidence:
+          type: array
+          items:
+            type: string
+        suggestedFix:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        sampledTimestampsSec:
+          type: array
+          items:
+            type: number
+        reviewerModelId:
+          anyOf:
+            - type: string
+            - type: "null"
+        sourceJobId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        assetHash:
+          anyOf:
+            - type: string
+            - type: "null"
+        createdAt:
+          format: date-time
+          type: string
+    ContextBudgetAudit:
+      type: object
+      required:
+        - contextVersion
+        - modelId
+        - inputBudget
+        - estimatedTokens
+        - countingMethod
+        - includedIds
+        - droppedIds
+        - reason
+        - visionTokens
+        - imageCount
+        - textOnlyDowngraded
+        - summaryVersionHashes
+      properties:
+        contextVersion:
+          type: string
+        modelId:
+          type: string
+        inputBudget:
+          minimum: 0
+          type: integer
+        estimatedTokens:
+          minimum: 0
+          type: integer
+        countingMethod:
+          type: string
+          enum:
+            - exact
+            - estimated
+        includedIds:
+          type: array
+          items:
+            type: string
+        droppedIds:
+          type: array
+          items:
+            type: string
+        reason:
+          type: array
+          items:
+            type: string
+        visionTokens:
+          minimum: 0
+          type: integer
+        imageCount:
+          minimum: 0
+          type: integer
+        textOnlyDowngraded:
+          type: boolean
+        summaryVersionHashes:
+          type: object
+          patternProperties:
+            ^(.*)$:
+              type: string
+    CreativeRun:
+      type: object
+      required:
+        - id
+        - projectId
+        - versionId
+        - branchId
+        - threadId
+        - snapshotRevision
+        - status
+        - pauseReason
+        - pendingAction
+        - snapshot
+        - state
+        - steps
+        - reviews
+        - budget
+        - contextAudits
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          format: uuid
+          type: string
+        projectId:
+          format: uuid
+          type: string
+        versionId:
+          type: string
+        branchId:
+          type: string
+        threadId:
+          type: string
+        snapshotRevision:
+          minimum: 1
+          type: integer
+        status:
+          $ref: "#/components/schemas/CreativeRunStatus"
+        pauseReason:
+          anyOf:
+            - type: string
+            - type: "null"
+        pendingAction:
+          anyOf:
+            - type: object
+              patternProperties:
+                ^(.*)$: {}
+            - type: "null"
+        snapshot:
+          $ref: "#/components/schemas/CreativeSnapshot"
+        state:
+          type: object
+          patternProperties:
+            ^(.*)$: {}
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeStep"
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeReview"
+        budget:
+          $ref: "#/components/schemas/CreativeBudgetSummary"
+        contextAudits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextBudgetAudit"
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+    CreativeRunList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreativeRun"
+    KnowledgeDocumentChunk:
+      type: object
+      required:
+        - id
+        - documentId
+        - version
+        - chunkIndex
+        - sectionTitle
+        - startOffset
+        - endOffset
+        - text
+        - contentHash
+        - status
+      properties:
+        id:
+          type: string
+        documentId:
+          format: uuid
+          type: string
+        version:
+          minimum: 1
+          type: integer
+        chunkIndex:
+          minimum: 0
+          type: integer
+        sectionTitle:
+          anyOf:
+            - type: string
+            - type: "null"
+        startOffset:
+          minimum: 0
+          type: integer
+        endOffset:
+          minimum: 0
+          type: integer
+        text:
+          type: string
+        contentHash:
+          type: string
+        status:
+          $ref: "#/components/schemas/KnowledgeDocumentStatus"
+    KnowledgeDocument:
+      type: object
+      required:
+        - id
+        - projectId
+        - productId
+        - brandId
+        - platform
+        - category
+        - version
+        - sourceTitle
+        - rawText
+        - contentHash
+        - priority
+        - effectiveAt
+        - status
+        - indexStatus
+        - indexError
+        - supersedesDocumentId
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          format: uuid
+          type: string
+        projectId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        productId:
+          anyOf:
+            - type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - type: string
+            - type: "null"
+        platform:
+          anyOf:
+            - type: string
+            - type: "null"
+        category:
+          $ref: "#/components/schemas/KnowledgeCategory"
+        version:
+          minimum: 1
+          type: integer
+        sourceTitle:
+          type: string
+        rawText:
+          type: string
+        contentHash:
+          type: string
+        priority:
+          type: integer
+        effectiveAt:
+          format: date-time
+          type: string
+        status:
+          $ref: "#/components/schemas/KnowledgeDocumentStatus"
+        indexStatus:
+          type: string
+          enum:
+            - PENDING
+            - INDEXED
+            - DEGRADED
+            - FAILED
+        indexError:
+          anyOf:
+            - type: string
+            - type: "null"
+        supersedesDocumentId:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+        chunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeDocumentChunk"
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+    KnowledgeDocumentList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeDocument"
+    CreateKnowledgeDocumentInput:
+      type: object
+      required:
+        - sourceTitle
+        - category
+        - rawText
+      properties:
+        sourceTitle:
+          minLength: 1
+          maxLength: 200
+          type: string
+        category:
+          $ref: "#/components/schemas/KnowledgeCategory"
+        rawText:
+          minLength: 1
+          maxLength: 200000
+          type: string
+        productId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        platform:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+        effectiveAt:
+          format: date-time
+          type: string
+        priority:
+          minimum: 0
+          maximum: 100
+          type: integer
+        sharedPlatformRule:
+          type: boolean
+        embeddingModel:
+          type: object
+          required:
+            - providerId
+            - modelId
+          properties:
+            providerId:
+              format: uuid
+              type: string
+            modelId:
+              minLength: 1
+              type: string
+    UpdateKnowledgeDocumentInput:
+      type: object
+      properties:
+        sourceTitle:
+          minLength: 1
+          maxLength: 200
+          type: string
+        rawText:
+          minLength: 1
+          maxLength: 200000
+          type: string
+        productId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        platform:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+        status:
+          $ref: "#/components/schemas/KnowledgeDocumentStatus"
+        effectiveAt:
+          format: date-time
+          type: string
+        embeddingModel:
+          type: object
+          required:
+            - providerId
+            - modelId
+          properties:
+            providerId:
+              format: uuid
+              type: string
+            modelId:
+              minLength: 1
+              type: string
+    KnowledgeSearchInput:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          minLength: 1
+          maxLength: 4000
+          type: string
+        productId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - maxLength: 128
+              type: string
+            - type: "null"
+        platform:
+          anyOf:
+            - maxLength: 64
+              type: string
+            - type: "null"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeCategory"
+        topK:
+          minimum: 1
+          maximum: 20
+          type: integer
+        embeddingModel:
+          type: object
+          required:
+            - providerId
+            - modelId
+          properties:
+            providerId:
+              format: uuid
+              type: string
+            modelId:
+              minLength: 1
+              type: string
+    KnowledgeEvidenceHit:
+      type: object
+      required:
+        - chunkId
+        - documentId
+        - version
+        - category
+        - sourceTitle
+        - productId
+        - brandId
+        - platform
+        - sectionTitle
+        - startOffset
+        - endOffset
+        - text
+        - status
+        - rrfScore
+        - bm25Rank
+        - vectorRank
+      properties:
+        chunkId:
+          type: string
+        documentId:
+          format: uuid
+          type: string
+        version:
+          minimum: 1
+          type: integer
+        category:
+          $ref: "#/components/schemas/KnowledgeCategory"
+        sourceTitle:
+          type: string
+        productId:
+          anyOf:
+            - type: string
+            - type: "null"
+        brandId:
+          anyOf:
+            - type: string
+            - type: "null"
+        platform:
+          anyOf:
+            - type: string
+            - type: "null"
+        sectionTitle:
+          anyOf:
+            - type: string
+            - type: "null"
+        startOffset:
+          minimum: 0
+          type: integer
+        endOffset:
+          minimum: 0
+          type: integer
+        text:
+          type: string
+        status:
+          $ref: "#/components/schemas/KnowledgeDocumentStatus"
+        rrfScore:
+          type: number
+        bm25Rank:
+          anyOf:
+            - type: integer
+            - type: "null"
+        vectorRank:
+          anyOf:
+            - type: integer
+            - type: "null"
+    KnowledgeSearchResult:
+      type: object
+      required:
+        - mode
+        - degraded
+        - degradedReason
+        - hits
+      properties:
+        mode:
+          type: string
+          enum:
+            - HYBRID
+            - BM25_ONLY
+        degraded:
+          type: boolean
+        degradedReason:
+          anyOf:
+            - type: string
+            - type: "null"
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeEvidenceHit"
     ModelSpec:
       description: 四层结构化模特规格：身份内核 / 容貌细节 / 表达层 / 镜头呈现。定妆照 prompt 由该规格确定性编译；维度之间存在互斥约束，判定单源在 packages/ecom-skill。
       type: object

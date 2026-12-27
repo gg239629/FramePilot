@@ -1,85 +1,37 @@
-import { modelSpecSummary } from "@ecomgen/ecom-skill";
-import { App, Button, Input, Modal, Select, Tooltip } from "antd";
+import { imageParamSupportFor } from "@ecomgen/contracts";
+import { App, Select } from "antd";
 import {
-  ArrowRight,
-  CheckCircle2,
-  Film,
-  Focus,
-  GripVertical,
-  Image as ImageIcon,
-  Layers,
-  LayoutGrid,
-  Link2,
-  Mic,
-  Minus,
-  Package,
-  Play,
-  Plus,
-  RefreshCw,
-  ScanFace,
-  Search,
-  ShieldAlert,
-  Sparkles,
-  Trash2,
-  Type,
-  Unlink,
-  UserPlus,
-  UserRound,
-  WandSparkles,
-  X,
+  ArrowUp, AudioLines, Clapperboard, Focus, Image as ImageIcon, LayoutGrid,
+  List, Minus, PanelRight, Plus, Settings, Text, Trash2, X,
 } from "lucide-react";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
+  useCallback, useEffect, useMemo, useRef, useState,
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
-import { Link } from "react-router";
-
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
-import { useModels, type EcomModel } from "../../api/hooks/useModels";
 import { useProviders } from "../../api/hooks/useProviders";
-import { assetPreviewUrl } from "../../lib/assetUrl";
-import { CanvasMaterial } from "./CanvasMaterial";
-import { canConnect, expandScript, inputsFor, isImageNode } from "./canvasGraph";
-import { canvasModels, videoSource, useCanvasRunner } from "./canvasRunner";
-import { ModelDesigner } from "../models/ModelDesigner";
+import { API_BASE_URL } from "../../config/env";
+import { CanvasAudio } from "./CanvasAudio";
+import { CanvasLibrary } from "./CanvasLibrary";
+import { syncMasterBodyToLockedVariants, syncTvcStateToCanvasGraph } from "./adFlowEngine";
 import {
-  AUDIO_MODEL_PRESETS,
-  CAMERA_STYLES,
-  TVC_ASPECT_RATIOS,
-  TVC_DURATIONS,
-  TVC_PLATFORMS,
-  TVC_TEMPLATE_PRESETS,
-  addNodeToTapNowCanvas,
-  aiFixComplianceIssues,
-  aiSmartCastFromModels,
-  autoLayoutTapNowNodes,
-  characterFromEcomModel,
-  checkTvcCompliance,
-  resolveCharacterPortrait,
-  resolveFrameUrl,
-  shotLabel,
-  totalTvcDuration,
-  type MaterialRole,
-  type CameraStyle,
-  type CanvasPoint,
-  type ProjectTvcState,
-  type TvcAspectRatio,
-  type TvcCanvasEdge,
-  type TvcDuration,
-  type TvcGraphNode,
-  type TvcNodeKind,
-  type TvcPlatform,
-  type TvcShot,
-  type TvcVersion,
+  appendPlan, arrangeNodes, canConnect, canvasKinds, columnGap, createFreeNode, expandScript,
+  inputsFor, isImageNode, nodeHeight, nodeWidth, rowGap,
+} from "./canvasGraph";
+import { canvasModels, useCanvasRunner, videoSource } from "./canvasRunner";
+import {
+  TVC_ASPECT_RATIOS, TVC_TEMPLATE_PRESETS, resolveFrameUrl,
+  type CanvasPoint, type ProjectTvcState, type TvcCanvasEdge, type TvcGraphNode, type TvcNodeKind,
 } from "./tvcStore";
 import styles from "./tvcCanvas.module.css";
-import sharedStyles from "./tvcWorkbench.module.css";
+
+const kinds = {
+  prompt: { label: "文字", icon: Text },
+  text2img: { label: "图片", icon: ImageIcon },
+  img2vid: { label: "视频", icon: Clapperboard },
+  audio: { label: "音频", icon: AudioLines },
+};
 
 interface DragState {
   nodeId: string;
@@ -102,6 +54,7 @@ interface WireDraft {
 
 interface NodeMenuState {
   open: boolean;
+  source?: string;
   screenX: number;
   screenY: number;
   spawnWorld?: CanvasPoint;
@@ -113,45 +66,9 @@ interface TvcCanvasStageProps {
   onChange: (next: ProjectTvcState) => void;
   onOpenShots: () => void;
   onOpenSynthesis: () => void;
-}
-
-const NODE_W = 266;
-
-function nodeHeight(kind: TvcNodeKind): number {
-  switch (kind) {
-    case "material":
-    case "text2img":
-    case "img2vid":
-      return 184;
-    case "cast":
-    case "product":
-      return 160;
-    case "output":
-      return 176;
-    default:
-      return 146;
-  }
-}
-
-function nodeKindBadge(kind: TvcNodeKind): { label: string; tone: "t2i" | "i2v" | "accent" } {
-  switch (kind) {
-    case "material":
-      return { label: "素材", tone: "t2i" };
-    case "text2img":
-      return { label: "文生图", tone: "t2i" };
-    case "img2vid":
-      return { label: "图生视频", tone: "i2v" };
-    case "prompt":
-      return { label: "剧本词", tone: "accent" };
-    case "cast":
-      return { label: "模特库", tone: "accent" };
-    case "product":
-      return { label: "商品参考", tone: "accent" };
-    case "audio":
-      return { label: "配音配乐", tone: "accent" };
-    case "output":
-      return { label: "成片输出", tone: "accent" };
-  }
+  onOpenSynthesisVersion?: (versionId: string) => void;
+  onBackToFlow?: () => void;
+  onOpenSettings?: () => void;
 }
 
 function bezier(x1: number, y1: number, x2: number, y2: number): string {
@@ -165,25 +82,22 @@ export function TvcCanvasStage({
   onChange,
   onOpenShots,
   onOpenSynthesis,
+  onOpenSynthesisVersion,
+  onBackToFlow,
+  onOpenSettings,
 }: TvcCanvasStageProps) {
   const { notification } = App.useApp();
-  const modelsQuery = useModels();
   const providersQuery = useProviders();
-  const models = modelsQuery.data?.items ?? [];
   const providers = providersQuery.data?.items ?? [];
 
   const activeVersion =
     state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions[0]!;
   const graphNodes = state.graphNodes ?? [];
   const graphEdges = state.graphEdges ?? [];
-  const shots = activeVersion.shots;
-
-  const [directorInput, setDirectorInput] = useState(state.brief.directorPrompt);
+  const [directorInput, setDirectorInput] = useState("");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [nodeAiInput, setNodeAiInput] = useState("");
-
-  const [zoom, setZoom] = useState(0.92);
-  const [pan, setPan] = useState({ x: 24, y: 12 });
+  const [zoom, setZoom] = useState(0.85);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
   const panOriginRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -199,100 +113,30 @@ export function TvcCanvasStage({
     screenY: 96,
   });
 
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [modelSearch, setModelSearch] = useState("");
-  const [creatingModel, setCreatingModel] = useState(false);
-
   const stateRef = useRef(state);
   stateRef.current = state;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const panRef = useRef(pan);
   panRef.current = pan;
-  const { run, running: runningStep, commit } = useCanvasRunner(detail, state, onChange);
+  const { run, running: runningStep, commit, plan } = useCanvasRunner(detail, state, onChange);
 
   const choices = canvasModels(providers, detail);
-  const imageModelSelectOptions = choices.image;
-  const videoModelSelectOptions = choices.video;
   const [scriptModel, setScriptModel] = useState("");
   useEffect(() => () => dragCleanupRef.current?.(), []);
-  useEffect(() => setDirectorInput(state.brief.directorPrompt), [state.brief.directorPrompt]);
-
-  const audioModelSelectOptions = useMemo(
-    () => AUDIO_MODEL_PRESETS.map((m) => ({ value: m, label: m })),
-    [],
-  );
-
-
-  const complianceIssues = useMemo(
-    () => checkTvcCompliance(activeVersion, detail),
-    [activeVersion, detail],
-  );
-  const blockingIssues = complianceIssues.filter((item) => item.severity === "error");
-  const filteredModels = useMemo(() => {
-    const q = modelSearch.trim().toLowerCase();
-    if (!q) return models;
-    return models.filter((m) => `${m.name} ${modelSpecSummary(m.spec)}`.toLowerCase().includes(q));
-  }, [models, modelSearch]);
-
+  const [assetsOpen, setAssetsOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [editing, setEditing] = useState<string>();
+  const [assetTarget, setAssetTarget] = useState<string>();
+  const [selectedEdge, setSelectedEdge] = useState<string>();
+  const wireMoved = useRef(false);
   const commitState = useCallback(
     (next: ProjectTvcState) => {
       stateRef.current = next;
       commit(next);
     },
     [commit],
-  );
-
-  const patchActiveVersion = useCallback(
-    (updater: (version: TvcVersion) => TvcVersion) => {
-      const latest = stateRef.current;
-      commitState({
-        ...latest,
-        versions: latest.versions.map((v) =>
-          v.id === latest.activeVersionId
-            ? { ...updater(v), updatedAt: new Date().toISOString() }
-            : v,
-        ),
-      });
-    },
-    [commitState],
-  );
-
-  const patchNode = useCallback(
-    (nodeId: string, updater: (node: TvcGraphNode) => TvcGraphNode) => {
-      const latest = stateRef.current;
-      commitState({
-        ...latest,
-        graphNodes: latest.graphNodes.map((n) => (n.id === nodeId ? updater(n) : n)),
-      });
-    },
-    [commitState],
-  );
-
-  const patchShotAndLinkedNode = useCallback(
-    (
-      shotId: string,
-      shotUpdater: (shot: TvcShot) => TvcShot,
-      nodePatch?: (node: TvcGraphNode) => TvcGraphNode,
-    ) => {
-      const latest = stateRef.current;
-      commitState({
-        ...latest,
-        graphNodes: nodePatch
-          ? latest.graphNodes.map((n) => (n.shotId === shotId ? nodePatch(n) : n))
-          : latest.graphNodes,
-        versions: latest.versions.map((v) =>
-          v.id === latest.activeVersionId
-            ? {
-                ...v,
-                shots: v.shots.map((s) => (s.id === shotId ? shotUpdater(s) : s)),
-                updatedAt: new Date().toISOString(),
-              }
-            : v,
-        ),
-      });
-    },
-    [commitState],
   );
 
   const addEdge = useCallback(
@@ -344,22 +188,24 @@ export function TvcCanvasStage({
       const shouldDropShot =
         Boolean(target?.shotId) && !remainingNodes.some((n) => n.shotId === target?.shotId);
 
-      commitState({
-        ...latest,
-        graphNodes: remainingNodes,
-        graphEdges: remainingEdges,
-        versions: shouldDropShot
-          ? latest.versions.map((v) =>
-              v.id === latest.activeVersionId
-                ? {
-                    ...v,
-                    shots: v.shots.filter((s) => s.id !== target?.shotId),
-                    updatedAt: new Date().toISOString(),
-                  }
-                : v,
-            )
-          : latest.versions,
-      });
+      commitState(
+        syncMasterBodyToLockedVariants({
+          ...latest,
+          graphNodes: remainingNodes,
+          graphEdges: remainingEdges,
+          versions: shouldDropShot
+            ? latest.versions.map((v) =>
+                v.shots.some((s) => s.id === target?.shotId)
+                  ? {
+                      ...v,
+                      shots: v.shots.filter((s) => s.id !== target?.shotId),
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : v,
+              )
+            : latest.versions,
+        }),
+      );
       setSelectedNodeId((prev) => (prev === nodeId ? null : prev));
     },
     [commitState],
@@ -376,8 +222,8 @@ export function TvcCanvasStage({
       const dy = (event.clientY - active.startClientY) / z;
       const next: DragState = {
         ...active,
-        currentX: Math.max(16, Math.round(active.originX + dx)),
-        currentY: Math.max(16, Math.round(active.originY + dy)),
+        currentX: Math.round(active.originX + dx),
+        currentY: Math.round(active.originY + dy),
         moved: active.moved || Math.hypot(dx, dy) > 3,
       };
       dragRef.current = next;
@@ -416,6 +262,7 @@ export function TvcCanvasStage({
       if (!rect) return;
       const curX = (event.clientX - rect.left - panRef.current.x) / (zoomRef.current || 1);
       const curY = (event.clientY - rect.top - panRef.current.y) / (zoomRef.current || 1);
+      if (Math.hypot(curX - wireDraft.startX, curY - wireDraft.startY) > 16) wireMoved.current = true;
       setWireDraft((prev) => (prev ? { ...prev, curX, curY } : null));
     };
     const handleUp = (event: PointerEvent) => {
@@ -424,8 +271,12 @@ export function TvcCanvasStage({
       const nodeEl = target?.closest?.("[data-node-id]") as HTMLElement | null;
       const toNodeId = portEl?.dataset.portNode || nodeEl?.dataset.nodeId;
       if (toNodeId && toNodeId !== wireDraft.fromNodeId) {
+        setSelectedNodeId(toNodeId);
+        wireMoved.current = true;
         addEdge(wireDraft.fromNodeId, toNodeId);
         setPendingWireFrom(null);
+      } else if (!toNodeId && wireMoved.current && !target?.closest("[data-canvas-ui]")) {
+        openMenuAtClientPoint(event.clientX, event.clientY, wireDraft.fromNodeId);
       }
       setWireDraft(null);
     };
@@ -441,21 +292,32 @@ export function TvcCanvasStage({
     const onKeyDown = (event: KeyboardEvent) => {
       if (runningStep) return;
       if (event.key === "Escape") {
+        setClearOpen(false);
+        setTemplatesOpen(false);
+        setAssetsOpen(false);
+        setWireDraft(null);
+        setSelectedEdge(undefined);
         setPendingWireFrom(null);
         setNodeMenu((prev) => ({ ...prev, open: false }));
         setSelectedNodeId(null);
       }
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedEdge) {
+        removeEdge(selectedEdge);
+        setSelectedEdge(undefined);
+        return;
+      }
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
-        selectedNodeId &&
-        !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+        selectedNodeId && !stateRef.current.versions.some((version) => version.shots.some((shot) =>
+          shot.locked && stateRef.current.graphNodes.find((node) => node.id === selectedNodeId)?.shotId === shot.id))
       ) {
         deleteNode(selectedNodeId);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedNodeId, deleteNode, runningStep]);
+  }, [selectedNodeId, deleteNode, runningStep, selectedEdge, removeEdge]);
 
   /** 实时节点矩形表，供拖拽与 SVG 贝塞尔连线共享。 */
   const layout = useMemo(() => {
@@ -468,200 +330,40 @@ export function TvcCanvasStage({
         dragState && dragState.nodeId === node.id
           ? { x: dragState.currentX, y: dragState.currentY }
           : { x: node.x, y: node.y };
-      const h = nodeHeight(node.kind);
-      rects.set(node.id, { x: pos.x, y: pos.y, w: NODE_W, h });
-      maxX = Math.max(maxX, pos.x + NODE_W + 160);
+      const h = nodeHeight;
+      rects.set(node.id, { x: pos.x, y: pos.y, w: nodeWidth, h });
+      maxX = Math.max(maxX, pos.x + nodeWidth + 160);
       maxY = Math.max(maxY, pos.y + h + 160);
     }
 
     return { rects, worldWidth: maxX, worldHeight: maxY };
   }, [graphNodes, dragState]);
 
-  const spawnPositionForNewNode = (kind: TvcNodeKind): CanvasPoint => {
-    if (nodeMenu.spawnWorld) return nodeMenu.spawnWorld;
-    const count = graphNodes.length;
-    if (count === 0) {
-      return { x: 120, y: 120 };
-    }
-    const baseColX: Record<TvcNodeKind, number> = {
-      material: 80,
-      prompt: 80,
-      cast: 80,
-      product: 80,
-      text2img: 380,
-      img2vid: 700,
-      audio: 700,
-      output: 1020,
-    };
-    const sameKind = graphNodes.filter((n) => n.kind === kind).length;
-    const bottom = graphNodes.reduce((max, node) => Math.max(max, node.y + 220), 0);
-    return {
-      x: baseColX[kind] + (sameKind % 2) * 28,
-      y: bottom,
-    };
-  };
-
-  const handleSpawnNode = (kind: TvcNodeKind, overridePos?: CanvasPoint, linkFrom?: string, materialRole?: MaterialRole) => {
-    const pos = overridePos ?? spawnPositionForNewNode(kind);
-    const { nextState, createdNode } = addNodeToTapNowCanvas(
-      stateRef.current,
-      detail,
-      kind,
-      pos,
-      linkFrom,
-      materialRole,
-    );
-    commitState(nextState);
-    setSelectedNodeId(createdNode.id);
-    const viewport = viewportRef.current;
-    if (viewport && (pos.x * zoom + pan.x + NODE_W * zoom > viewport.clientWidth - 340 ||
-        pos.y * zoom + pan.y > viewport.clientHeight - 220)) {
-      setPan({ x: Math.max(84, viewport.clientWidth - 680) - pos.x * zoom, y: 100 - pos.y * zoom });
-    }
-    setNodeMenu((prev) => ({ ...prev, open: false, spawnWorld: undefined }));
-  };
-
-  /** TapNow 快捷下游接链：从当前节点右侧一键派生下一节点并自动连线。 */
-  const handleQuickChainNext = (source: TvcGraphNode) => {
-    const rect = layout.rects.get(source.id);
-    const nextX = (rect?.x ?? source.x) + NODE_W + 76;
-    const nextY = rect?.y ?? source.y;
-
-    if (source.kind === "material") {
-      handleSpawnNode("prompt", { x: nextX, y: nextY }, source.id);
-      return;
-    }
-    if (source.kind === "text2img") {
-      handleSpawnNode("img2vid", { x: nextX, y: nextY }, source.id);
-      return;
-    }
-    if (source.kind === "img2vid" || source.kind === "audio") {
-      const existingOutput = graphNodes.find((n) => n.kind === "output");
-      if (existingOutput) {
-        addEdge(source.id, existingOutput.id);
-      } else {
-        handleSpawnNode("output", { x: nextX, y: nextY }, source.id);
-      }
-      return;
-    }
-    handleSpawnNode("text2img", { x: nextX, y: nextY }, source.id);
-  };
-
-  const showExpandedGraph = (node: TvcGraphNode) => {
-    setZoom(0.62);
-    setPan({ x: 48 - node.x * 0.62, y: 150 - node.y * 0.62 });
-    setSelectedNodeId(null);
-  };
-
-  const generateScript = (node: TvcGraphNode, templateId?: string) => {
-    if (runningStep) return;
-    const template = TVC_TEMPLATE_PRESETS.find((item) => item.id === templateId);
-    const latest = stateRef.current;
-    const brief = template ? { ...latest.brief, templateId,
-      targetDurationSec: template.durationSec, aspectRatio: template.aspectRatio, style: template.style } : latest.brief;
-    commitState({ ...latest, brief, graphNodes: latest.graphNodes.map((item) => item.id === node.id ? node : item) });
-    setSelectedNodeId(node.id);
-    void run("script", node, choices.scriptKey(node.model), undefined, undefined, Boolean(template)).then((ok) => {
-      if (ok && template) showExpandedGraph(node);
-    });
-  };
-
-  const runFullAiPipeline = (templateId?: string, overridePrompt?: string) => {
-    const prompt = (overridePrompt ?? directorInput).trim();
-    if (!prompt) {
-      notification.warning({ title: "请先输入创意描述" });
-      return;
-    }
-    const { nextState, createdNode } = addNodeToTapNowCanvas(state, detail, "prompt", spawnPositionForNewNode("prompt"));
-    commitState(nextState);
-    generateScript({ ...createdNode, prompt, model: scriptModel || createdNode.model }, templateId);
-  };
-
-  const runSingleNode = (node: TvcGraphNode) => {
-    if (node.kind === "prompt") {
-      generateScript(node);
-      return;
-    }
-    if (node.kind === "material") {
-      void run("image", node, choices.imageKey(node.model));
-      return;
-    }
-    const shot = shots.find((s) => s.id === node.shotId);
-    if (!shot || shot.locked) return;
-    if (node.kind === "text2img") {
-      void run("image", node, choices.imageKey(shot.frame.imageModel ?? ""), shot);
-    } else if (node.kind === "img2vid") {
-      void run("video", node, choices.videoKey(shot.videoModel), shot, videoSource(state, detail, shot));
-    }
-  };
-
-  const handleSmartCast = () => {
-    if (models.length === 0) {
-      notification.info({ title: "模特库暂无模特，可现场新建一位" });
-      setModelPickerOpen(true);
-      return;
-    }
-    const cast = aiSmartCastFromModels(models, state.characters, state.brief);
-    commitState({
-      ...state,
-      characters: cast,
-      graphNodes: state.graphNodes.map((n) => (n.kind === "cast" ? { ...n, status: "READY" } : n)),
-    });
-    notification.success({ title: `AI 已匹配演员「${cast[0]?.modelName || cast[0]?.name}」` });
-  };
-
-  const handleAutoLayout = () => {
-    commitState({
-      ...state,
-      graphNodes: autoLayoutTapNowNodes(graphNodes),
-    });
-    setZoom(0.88);
-    setPan({ x: 46, y: 12 });
-    notification.success({ title: "已整理画布布局" });
-  };
-
   const handleClearCanvas = () => {
+    setClearOpen(false);
     if (runningStep) return;
     setSelectedNodeId(null);
     setPendingWireFrom(null);
-    commitState({
-      ...state,
-      graphNodes: [],
-      graphEdges: [],
-      versions: state.versions.map((v) =>
-        v.id === activeVersion.id
-          ? { ...v, shots: [], updatedAt: new Date().toISOString() }
-          : v,
-      ),
-    });
+    commitState(
+      syncMasterBodyToLockedVariants({
+        ...state,
+        canvasClearedByUser: true,
+        graphNodes: [],
+        graphEdges: [],
+        versions: state.versions.map((v) =>
+          v.id === activeVersion.id
+            ? { ...v, shots: [], updatedAt: new Date().toISOString() }
+            : v,
+        ),
+      }),
+    );
     notification.info({ title: "已清空画布，回到空白创作状态" });
-  };
-
-  const handleNodeAiCommand = (node: TvcGraphNode, instruction: string) => {
-    const note = instruction.trim();
-    if (!note) return;
-    const prompt = node.prompt + "\n" + note;
-    if (node.kind === "text2img" && node.shotId) {
-      patchShotAndLinkedNode(node.shotId, (shot) => ({ ...shot, frame: { ...shot.frame, prompt } }),
-        (item) => item.id === node.id ? { ...item, prompt, status: "IDLE" } : item);
-    } else {
-      patchNode(node.id, (item) => ({ ...item, prompt, status: "IDLE" }));
-    }
-    setNodeAiInput("");
-  };
-
-  const handleAiFixCompliance = () => {
-    const { version, fixedCount } = aiFixComplianceIssues(activeVersion, detail);
-    patchActiveVersion(() => version);
-    notification.success({
-      title: fixedCount > 0 ? `AI 已自动合规改写 ${fixedCount} 处表述` : "当前无违规表述",
-    });
   };
 
   const startDragNode = (event: ReactPointerEvent<HTMLElement>, nodeId: string) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest("button, input, textarea, select, a, .ant-select, [data-port='true']")) {
+    if (target.closest("button, input, textarea, select, a, audio, video, .ant-select, [data-port='true']")) {
       return;
     }
     event.stopPropagation();
@@ -693,15 +395,8 @@ export function TvcCanvasStage({
     if (!rect) return;
     const startX = rect.x + rect.w;
     const startY = rect.y + rect.h / 2;
+    wireMoved.current = false;
     setWireDraft({ fromNodeId, startX, startY, curX: startX + 24, curY: startY });
-  };
-
-  const handleOutputPortClick = (
-    event: ReactMouseEvent<HTMLButtonElement>,
-    fromNodeId: string,
-  ) => {
-    event.stopPropagation();
-    setPendingWireFrom((prev) => (prev === fromNodeId ? null : fromNodeId));
   };
 
   const handleInputPortClick = (
@@ -715,18 +410,19 @@ export function TvcCanvasStage({
     }
   };
 
-  const openMenuAtClientPoint = (clientX: number, clientY: number) => {
+  const openMenuAtClientPoint = (clientX: number, clientY: number, source?: string) => {
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const localX = Math.max(64, Math.min(rect.width - 280, clientX - rect.left));
-    const localY = Math.max(16, Math.min(rect.height - 340, clientY - rect.top));
-    const worldX = Math.max(24, Math.round((clientX - rect.left - pan.x) / zoom));
-    const worldY = Math.max(24, Math.round((clientY - rect.top - pan.y) / zoom));
+    const localX = Math.max(12, Math.min(rect.width - 204, clientX - rect.left));
+    const localY = Math.max(16, Math.min(rect.height - 228, clientY - rect.top));
+    const worldX = Math.round((clientX - rect.left - pan.x) / zoom);
+    const worldY = Math.round((clientY - rect.top - pan.y) / zoom);
     setNodeMenu({
       open: true,
+      source,
       screenX: localX,
       screenY: localY,
-      spawnWorld: { x: worldX, y: worldY },
+      spawnWorld: { x: worldX, y: source ? worldY - nodeHeight / 2 : worldY },
     });
   };
 
@@ -743,6 +439,9 @@ export function TvcCanvasStage({
     setNodeMenu((prev) => ({ ...prev, open: false }));
     setPendingWireFrom(null);
     setSelectedNodeId(null);
+    setSelectedEdge(undefined);
+    setTemplatesOpen(false);
+    setClearOpen(false);
     setPanning(true);
     panOriginRef.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
     try {
@@ -767,1485 +466,396 @@ export function TvcCanvasStage({
   };
 
   const onCanvasWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest(".ant-select-dropdown, [data-canvas-ui]")) return;
+    if ((event.target as HTMLElement).closest(".ant-select-dropdown, [data-canvas-ui], textarea, select, audio, video")) return;
     const delta = event.deltaY < 0 ? 0.06 : -0.06;
-    setZoom((z) => Math.min(1.4, Math.max(0.45, Number((z + delta).toFixed(2)))));
+    const rect = event.currentTarget.getBoundingClientRect();
+    const next = Math.min(1.6, Math.max(0.25, Number((zoom + delta).toFixed(2))));
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    setPan({ x: x - (x - pan.x) * next / zoom, y: y - (y - pan.y) * next / zoom });
+    setZoom(next);
   };
 
   const onCanvasContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest("[data-node='true'], [data-canvas-ui='true']")) return;
+    if (busy || target.closest("[data-node='true'], [data-canvas-ui='true']")) return;
     event.preventDefault();
     openMenuAtClientPoint(event.clientX, event.clientY);
   };
 
   const onCanvasDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest("[data-node='true'], [data-canvas-ui='true']")) return;
+    if (busy || target.closest("[data-node='true'], [data-canvas-ui='true']")) return;
     openMenuAtClientPoint(event.clientX, event.clientY);
   };
 
-  const selectedNode = selectedNodeId
-    ? graphNodes.find((n) => n.id === selectedNodeId) ?? null
-    : null;
-  const scriptInput = selectedNode && inputsFor(state, selectedNode.id).find((node) => node.kind === "prompt" && node.script);
-  const selectedShot = selectedNode?.shotId
-    ? shots.find((s) => s.id === selectedNode.shotId)
-    : undefined;
-  const selectedShotIndex = selectedNode?.shotId
-    ? shots.findIndex((s) => s.id === selectedNode.shotId)
-    : -1;
-  const relatedEdges = selectedNode
-    ? graphEdges.filter(
-        (e) => e.fromNodeId === selectedNode.id || e.toNodeId === selectedNode.id,
-      )
-    : [];
+  const allShots = state.versions.flatMap((version) => version.shots);
+  const shotFor = (node: TvcGraphNode) => allShots.find((shot) => shot.id === node.shotId);
+  const nodeFor = (id?: string) => graphNodes.find((node) => node.id === id);
+  const agentModel = choices.scriptKey(scriptModel);
+  const busy = Boolean(runningStep);
 
-  const nodeTitleMap = useMemo(
-    () => new Map(graphNodes.map((n) => [n.id, n.title])),
-    [graphNodes],
-  );
-  const shotMap = useMemo(() => new Map(shots.map((s) => [s.id, s])), [shots]);
-  const productThumb = detail.assets.find((a) => a.mimeType.startsWith("image/"));
-  const readyCount = shots.filter((s) => s.videoUrl).length;
-  const totalSec = totalTvcDuration(shots);
+  function fit(nodes = graphNodes) {
+    const viewport = viewportRef.current;
+    if (!viewport || !nodes.length) return;
+    const left = Math.min(...nodes.map((node) => node.x));
+    const top = Math.min(...nodes.map((node) => node.y));
+    const width = Math.max(...nodes.map((node) => node.x)) + nodeWidth - left;
+    const height = Math.max(...nodes.map((node) => node.y)) + nodeHeight - top;
+    const usableWidth = viewport.clientWidth - (assetsOpen ? 390 : 160);
+    const usableHeight = viewport.clientHeight - 190;
+    const scale = Math.max(0.25, Math.min(1, usableWidth / width, usableHeight / height));
+    setZoom(scale);
+    setPan({ x: 85 + (usableWidth - width * scale) / 2 - left * scale, y: 80 + (usableHeight - height * scale) / 2 - top * scale });
+  }
 
-  return (
-    <div className={styles.shell}>
-      <div
-        ref={viewportRef}
-        className={styles.canvasViewport}
-        data-busy={Boolean(runningStep)}
-        data-panning={panning}
-        data-connecting={Boolean(wireDraft || pendingWireFrom)}
-        aria-label="视频生成节点画布"
-        onPointerDown={onCanvasPointerDown}
-        onPointerMove={onCanvasPointerMove}
-        onPointerUp={onCanvasPointerUp}
-        onWheel={onCanvasWheel}
-        onContextMenu={onCanvasContextMenu}
-        onDoubleClick={onCanvasDoubleClick}
-      >
-        {/* 左侧 TapNow 悬浮竖排工具坞 */}
-        <div className={styles.leftDock} data-canvas-ui="true" aria-label="节点工具栏">
-          <Tooltip title="新增节点（或双击/右键空白处）" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              data-primary="true"
-              aria-label="新增节点"
-              onClick={() =>
-                setNodeMenu((prev) => ({
-                  open: !prev.open,
-                  screenX: 62,
-                  screenY: 88,
-                  spawnWorld: undefined,
-                }))
-              }
-            >
-              <Plus size={16} />
-            </button>
-          </Tooltip>
-          <div className={styles.dockDivider} />
-          <Tooltip title="添加文生图节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加文生图"
-              onClick={() => handleSpawnNode("text2img")}
-            >
-              <ImageIcon size={15} color="#c4b5fd" />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加图生视频节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加图生视频"
-              onClick={() => handleSpawnNode("img2vid")}
-            >
-              <Film size={15} color="#6ee7b7" />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加剧本 / 提示词节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加提示词"
-              onClick={() => handleSpawnNode("prompt")}
-            >
-              <Type size={15} />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加演员（模特库）节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加演员"
-              onClick={() => handleSpawnNode("material", undefined, undefined, "actor")}
-            >
-              <UserRound size={15} color="#7dd3fc" />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加商品参考图节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加商品参考"
-              onClick={() => handleSpawnNode("material", undefined, undefined, "product")}
-            >
-              <Package size={15} color="#7dd3fc" />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加配音 / 配乐节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加配音"
-              onClick={() => handleSpawnNode("audio")}
-            >
-              <Mic size={15} color="#fcd34d" />
-            </button>
-          </Tooltip>
-          <Tooltip title="添加成片合成节点" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="快捷添加成片合成"
-              onClick={() => handleSpawnNode("output")}
-            >
-              <Layers size={15} />
-            </button>
-          </Tooltip>
-          <div className={styles.dockDivider} />
-          <Tooltip title="整理布局" placement="right">
-            <button
-              type="button"
-              className={styles.dockBtn}
-              aria-label="整理布局"
-              onClick={handleAutoLayout}
-            >
-              <LayoutGrid size={15} />
-            </button>
-          </Tooltip>
-          {graphNodes.length > 0 ? (
-            <Tooltip title="清空画布" placement="right">
-              <button
-                type="button"
-                className={styles.dockBtn}
-                data-danger="true"
-                aria-label="清空画布"
-                onClick={handleClearCanvas}
-              >
-                <Trash2 size={15} />
-              </button>
-            </Tooltip>
-          ) : null}
-        </div>
+  function reveal(node: TvcGraphNode) {
+    setSelectedNodeId(node.id);
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const x = node.x * zoom + pan.x;
+    const y = node.y * zoom + pan.y;
+    if (x < 65 || x + nodeWidth * zoom > viewport.clientWidth - 35 || y < 60 || y + nodeHeight * zoom > viewport.clientHeight - 105) {
+      setPan({ x: Math.max(85, (viewport.clientWidth - nodeWidth * zoom) / 2) - node.x * zoom,
+        y: Math.max(75, (viewport.clientHeight - nodeHeight * zoom - 70) / 2) - node.y * zoom });
+    }
+  }
 
-        {/* 右上角极简状态与下一步跳转 */}
-        <div
-          className={styles.topRightBar}
-          data-canvas-ui="true"
-          data-shifted={Boolean(selectedNode)}
-        >
-          <span className={sharedStyles.pill}>
-            {runningStep ? "生成中…" : shots.length > 0 ? `${shots.length} 镜头 · ${totalSec}s` : "空白画布"}
-          </span>
-          {shots.length > 0 ? (
-            <>
-              <Button size="small" onClick={onOpenShots}>
-                镜头与画面
-              </Button>
-              <Button
-                size="small"
-                type="primary"
-                icon={<ArrowRight size={13} />}
-                onClick={onOpenSynthesis}
-              >
-                成片导出
-              </Button>
-            </>
-          ) : null}
-        </div>
+  function spawn(kind: TvcNodeKind, position?: CanvasPoint, source?: TvcGraphNode, prompt = "") {
+    const pos = position ?? (source ? { x: source.x + columnGap, y: source.y }
+      : { x: (105 - pan.x) / zoom, y: (100 - pan.y) / zoom });
+    const point = { ...pos };
+    while (graphNodes.some((node) => Math.abs(node.x - point.x) < nodeWidth + 30 && Math.abs(node.y - point.y) < nodeHeight + 38)) {
+      point.y += rowGap;
+    }
+    const result = createFreeNode(stateRef.current, detail, kind, point, source, prompt);
+    commitState(result.state);
+    setNodeMenu({ open: false, screenX: 0, screenY: 0 });
+    setPendingWireFrom(null);
+    reveal(result.node);
+    return result;
+  }
 
-        {runningStep && <div className={styles.runningNotice} role="status">正在生成，请留在当前页面</div>}
-        {/* 连线提示条 */}
-        {pendingWireFrom ? (
-          <div className={styles.wireBanner} data-canvas-ui="true">
-            <Link2 size={13} aria-hidden />
-            <span>
-              正在从「{nodeTitleMap.get(pendingWireFrom) ?? "节点"}」连线，点击目标节点左侧圆点
-            </span>
-            <Button size="small" type="text" onClick={() => setPendingWireFrom(null)}>
-              取消
-            </Button>
-          </div>
-        ) : null}
+  function edit(node: TvcGraphNode, fields: Partial<TvcGraphNode>) {
+    const latest = stateRef.current;
+    const graphNodes = latest.graphNodes.map((item) => item.id === node.id ? { ...item, ...fields } : item);
+    if (!node.shotId) return commitState({ ...latest, graphNodes });
+    const versions = latest.versions.map((version) => ({
+      ...version,
+      shots: version.shots.map((shot) => {
+        if (shot.id !== node.shotId) return shot;
+        if (node.kind === "img2vid") return { ...shot, motionPrompt: fields.prompt ?? shot.motionPrompt,
+          videoModel: fields.model ?? shot.videoModel, durationSec: fields.durationSec ?? shot.durationSec };
+        const frame = { ...shot.frame, prompt: fields.prompt ?? shot.frame.prompt, imageModel: fields.model ?? shot.frame.imageModel };
+        if (!fields.jobId) return { ...shot, frame };
+        return { ...shot, frame: { ...frame, sourceKind: "CANVAS" as const, sourceId: fields.jobId, localUrl: fields.previewUrl, status: "READY" as const },
+          staleVideo: Boolean(shot.videoUrl) };
+      }),
+    }));
+    commitState(syncMasterBodyToLockedVariants({ ...latest, graphNodes, versions }));
+  }
 
-        {/* ComfyUI / TapNow 弹出新增节点菜单 */}
-        {nodeMenu.open ? (
-          <div
-            className={styles.nodeMenu}
-            data-canvas-ui="true"
-            role="menu"
-            aria-label="新增节点菜单"
-            style={{ left: nodeMenu.screenX, top: nodeMenu.screenY }}
-          >
-            <div className={styles.nodeMenuGroup}>核心生成节点</div>
-            <button type="button" role="menuitem" className={styles.nodeMenuItem} onClick={() => handleSpawnNode("material")}>
-              <span className={styles.nodeMenuIcon}><ImageIcon size={13} /></span>
-              <span className={styles.nodeMenuText}>
-                <strong>图片素材</strong>
-                <span>上传、选择已有图片或生成参考图</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("text2img")}
-            >
-              <span className={styles.nodeMenuIcon} data-kind="text2img">
-                <ImageIcon size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>文生图节点</strong>
-                <span>使用已配置的生图模型</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("img2vid")}
-            >
-              <span className={styles.nodeMenuIcon} data-kind="img2vid">
-                <Film size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>图生视频节点</strong>
-                <span>连接图片，选择已配置的方舟模型</span>
-              </span>
-            </button>
+  function runNode(node: TvcGraphNode) {
+    const shot = shotFor(node);
+    setEditing(undefined);
+    if (node.kind === "prompt") {
+      void run(node.free ? "text" : "script", node, choices.scriptKey(node.model));
+    } else if (node.kind === "img2vid") {
+      void run("video", node, choices.videoKey(node.model), shot, shot && videoSource(state, detail, shot));
+    } else {
+      void run("image", node, choices.imageKey(node.model), shot);
+    }
+  }
 
-            <div className={styles.nodeMenuGroup}>剧本 · 演员 · 素材 · 输出</div>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("prompt")}
-            >
-              <span className={styles.nodeMenuIcon}>
-                <Type size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>剧本 / 提示词</strong>
-                <span>输入剧情或画面描述，连线驱动文生图</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("material", undefined, undefined, "actor")}
-            >
-              <span className={styles.nodeMenuIcon} data-kind="cast">
-                <UserRound size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>演员（模特库）</strong>
-                <span>生成定妆照或选择模特库照片</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("material", undefined, undefined, "product")}
-            >
-              <span className={styles.nodeMenuIcon} data-kind="product">
-                <Package size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>商品参考图</strong>
-                <span>选择项目商品图、上传或生成素材</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("audio")}
-            >
-              <span className={styles.nodeMenuIcon} data-kind="audio">
-                <Mic size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>配音 / 配乐</strong>
-                <span>可选 CosyVoice / Fish Audio / Suno</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.nodeMenuItem}
-              onClick={() => handleSpawnNode("output")}
-            >
-              <span className={styles.nodeMenuIcon}>
-                <Layers size={13} />
-              </span>
-              <span className={styles.nodeMenuText}>
-                <strong>成片合成</strong>
-                <span>串联视频镜头与音轨，预览并导出</span>
-              </span>
-            </button>
-          </div>
-        ) : null}
+  async function runAgent() {
+    const result = await plan(directorInput.trim(), agentModel);
+    if (!result?.nodes) return;
+    const latest = stateRef.current;
+    const next = appendPlan(latest, detail, result.nodes);
+    commitState(next);
+    setDirectorInput("");
+    fit(next.graphNodes.slice(latest.graphNodes.length));
+  }
 
-        {/* 新建项目默认纯空白引导（0 节点时显示） */}
-        {graphNodes.length === 0 ? (
-          <div className={styles.emptyStage}>
-            <div className={styles.emptyCard} data-canvas-ui="true">
-              <span className={styles.emptyIcon} aria-hidden>
-                <Sparkles size={19} />
-              </span>
-              <h2 className={styles.emptyTitle}>空白创作画布</h2>
-              <p className={styles.emptySub}>
-                任选节点开始创作，拖动端口连接上下游。点击节点可编辑提示词、选择模型或上传图片。
-              </p>
-              <div className={styles.emptyQuickRow}>
-                <button type="button" className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("material", { x: 160, y: 150 }, undefined, "product")}>
-                  <Package size={14} color="#7dd3fc" /> + 商品素材
+  function openAssets(target?: string) {
+    setAssetTarget(target);
+    setAssetsOpen(true);
+  }
+
+  function modelSelect(node: TvcGraphNode) {
+    const video = node.kind === "img2vid";
+    const text = node.kind === "prompt";
+    const options = text ? choices.script : video ? choices.video : choices.image;
+    const value = text ? choices.scriptKey(node.model) : video ? choices.videoKey(node.model) : choices.imageKey(node.model);
+    return <Select aria-label={node.title + (text ? " 文字模型" : video ? " 图生视频模型" : " 文生图模型")}
+      variant="borderless" disabled={busy} value={value} placeholder="选择模型" options={options}
+      labelRender={({ label }) => String(label).split(" / ").at(-1)} popupMatchSelectWidth={260}
+      onChange={(model) => edit(node, { model, imageResolution: text || video ? undefined : "1K" })}/>;
+  }
+
+  function mediaSettings(node: TvcGraphNode) {
+    const video = node.kind === "img2vid";
+    const key = choices.imageKey(node.model);
+    const model = providers.flatMap((provider) => provider.models.filter((item) => provider.id + "::" + item.id === key))[0];
+    const tiers = imageParamSupportFor(model?.id ?? "", model?.imageApiKind ?? null).resolutionTiers;
+    return <>
+      <select aria-label="画面比例" value={node.aspectRatio ?? state.brief.aspectRatio} onChange={(event) => edit(node, { aspectRatio: event.target.value as TvcGraphNode["aspectRatio"] })}>
+        {TVC_ASPECT_RATIOS.map((value) => <option key={value}>{value}</option>)}
+      </select>
+      {video ? <>
+        <select aria-label="视频分辨率" value={node.videoResolution ?? "720p"} onChange={(event) => edit(node, { videoResolution: event.target.value as TvcGraphNode["videoResolution"] })}>
+          {["480p", "720p", "1080p"].map((value) => <option key={value}>{value}</option>)}
+        </select>
+        <select aria-label="视频时长" value={node.durationSec ?? 5} onChange={(event) => edit(node, { durationSec: Number(event.target.value) })}>
+          {Array.from({ length: 12 }, (_, index) => index + 4).map((value) => <option key={value} value={value}>{value}s</option>)}
+        </select>
+      </> : <>
+        <select aria-label="图片分辨率" value={node.imageResolution ?? "1K"} onChange={(event) => edit(node, { imageResolution: event.target.value as TvcGraphNode["imageResolution"] })}>
+          {tiers.map((value) => <option key={value}>{value}</option>)}
+        </select>
+        <select aria-label="生成张数" value={node.count ?? 1} onChange={(event) => edit(node, { count: Number(event.target.value) })}>
+          {[1, 2, 3, 4].map((value) => <option key={value} value={value}>×{value}</option>)}
+        </select>
+      </>}
+    </>;
+  }
+
+  function preview(node: TvcGraphNode) {
+    if (node.kind === "img2vid") return shotFor(node)?.videoUrl;
+    const frame = shotFor(node)?.frame;
+    return frame && resolveFrameUrl(frame, detail, state.characters) || node.previewUrl;
+  }
+
+  function card(node: TvcGraphNode) {
+    const rect = layout.rects.get(node.id)!;
+    const selected = node.id === selectedNodeId;
+    const inputs = inputsFor(state, node.id);
+    const text = node.kind === "prompt";
+    const video = node.kind === "img2vid";
+    const audio = node.kind === "audio";
+    const image = isImageNode(node);
+    const plain = text && node.free && !inputs.length;
+    const rewrite = text && node.free && inputs.length > 0;
+    const url = preview(node);
+    const showMedia = url && editing !== node.id && (video || image);
+    const Icon = node.kind === "output" ? List : image ? ImageIcon : kinds[node.kind as keyof typeof kinds].icon;
+    const locked = busy || Boolean(shotFor(node)?.locked);
+    const upstreamText = inputs.map((item) => item.kind === "img2vid" ? shotFor(item)?.dialogue
+      : item.script?.shots.map((part) => part.dialogue).join("\n") ?? item.prompt).join("\n");
+    return <article key={node.id} className={styles.node} data-node="true" data-node-id={node.id}
+      data-category={node.kind} data-selected={selected} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+      onPointerDown={(event) => {
+        setSelectedNodeId(node.id);
+        setSelectedEdge(undefined);
+        setNodeMenu((menu) => ({ ...menu, open: false }));
+        if (!busy) startDragNode(event, node.id);
+      }}>
+      <header>
+        <Icon size={16}/><h3>{node.title}</h3>
+        {selected && <button title="删除节点" disabled={locked} onClick={() => deleteNode(node.id)}><Trash2 size={15}/></button>}
+      </header>
+      {node.kind !== "cast" && node.kind !== "product" && <button className={styles.inputPort}
+        data-port-dir="in" data-port-node={node.id} aria-label={"连接到" + node.title}
+        onClick={(event) => {
+          handleInputPortClick(event, node.id);
+          setNodeMenu((menu) => ({ ...menu, open: false }));
+        }}/>}
+      {node.kind !== "output" && <button className={styles.outputPort} disabled={busy}
+        aria-label={"从" + node.title + "拖出连线"} onPointerDown={(event) => handleOutputPortPointerDown(event, node.id)}
+        onClick={(event) => {
+          if (wireMoved.current && event.detail) return;
+          setPendingWireFrom(node.id);
+          const bounds = event.currentTarget.getBoundingClientRect();
+          openMenuAtClientPoint(bounds.right + 6, bounds.top, node.id);
+          setNodeMenu((menu) => ({ ...menu, spawnWorld: undefined }));
+        }}><Plus size={18}/></button>}
+      {node.kind === "output" ? <button onClick={() => {
+        const owner = state.versions.find((version) => version.branchId === node.branchId);
+        if (owner && onOpenSynthesisVersion) onOpenSynthesisVersion(owner.id);
+        else onOpenSynthesis();
+      }}>打开成片与导出</button> : <>
+        {showMedia ? <div className={styles.preview}>
+          {video ? <video controls src={url}/> : <img src={url} alt={node.title}/>}
+          {node.kind !== "product" && node.kind !== "cast" && <button onClick={() => setEditing(node.id)}>编辑提示词</button>}
+          {(node.imageJobs?.length ?? 0) > 1 && <div className={styles.variants}>
+            {node.imageJobs!.map((id, index) => <button key={id} disabled={locked} aria-label={"选择第" + (index + 1) + "张"}
+              data-active={url.endsWith(id)} onClick={() => edit(node, { jobId: id, previewUrl: API_BASE_URL + "/files/canvas/" + id })}>
+              <img src={API_BASE_URL + "/files/canvas/" + id} alt=""/>
+            </button>)}
+          </div>}
+        </div> : <>
+          <textarea aria-label={rewrite && !node.prompt ? "改写要求" : node.title + "内容"} disabled={locked}
+            value={rewrite && !node.prompt ? node.instruction ?? "" : node.prompt}
+            placeholder={rewrite && !node.prompt ? "输入改写要求，留空则润色" : text ? "输入文字、剧本或广告文案" : audio ? "输入要朗读的文字" : video ? "描述画面和镜头运动" : "描述想生成的图片"}
+            onChange={(event) => edit(node, rewrite && !node.prompt
+              ? { instruction: event.target.value } : { prompt: event.target.value })}/>
+          {node.script && <button onClick={() => {
+            const next = expandScript(state, detail, node);
+            commitState(next);
+            fit(next.graphNodes.filter((item) => item.branchId === next.graphNodes.find((item) => item.id === node.id)?.branchId));
+          }}>{node.script.summary} · 展开分镜</button>}
+          {inputs.length > 0 && <div className={styles.refs}>
+            {inputs.map((input) => {
+              const thumb = isImageNode(input) && preview(input);
+              const edge = graphEdges.find((item) => item.fromNodeId === input.id && item.toNodeId === node.id)!;
+              return <div key={input.id}>
+                <button title={input.prompt} onClick={() => reveal(input)}>
+                  {thumb && <img src={thumb} alt=""/>}
+                  {video && isImageNode(input) ? "首帧 " : "@"}{input.script?.summary || input.prompt || input.title}
                 </button>
-                <button type="button" className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("material", { x: 160, y: 150 })}>
-                  <ImageIcon size={14} color="#7dd3fc" /> + 场景图片
-                </button>
-                <button
-                  type="button"
-                  className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("text2img", { x: 220, y: 150 })}
-                >
-                  <ImageIcon size={14} color="#c4b5fd" /> + 文生图
-                </button>
-                <button
-                  type="button"
-                  className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("img2vid", { x: 220, y: 150 })}
-                >
-                  <Film size={14} color="#6ee7b7" /> + 图生视频
-                </button>
-                <button
-                  type="button"
-                  className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("prompt", { x: 160, y: 150 })}
-                >
-                  <Type size={14} color="var(--accent)" /> + 剧本 / 提示词
-                </button>
-                <button
-                  type="button"
-                  className={styles.emptyQuickBtn}
-                  onClick={() => handleSpawnNode("material", { x: 160, y: 150 }, undefined, "actor")}
-                >
-                  <UserRound size={14} color="#7dd3fc" /> + 人物形象
-                </button>
-              </div>
-              <div className={styles.emptyTemplateRow}>
-                <span>从模板开始</span>
-                {TVC_TEMPLATE_PRESETS.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className={styles.templateChip}
-                    onClick={() => runFullAiPipeline(tpl.id, tpl.directorPrompt)}
-                  >
-                    <WandSparkles size={11} />
-                    {tpl.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* 无限画布世界层：SVG 贝塞尔连线 + 全部自由拖拽节点 */}
-        <div
-          className={styles.canvasWorld}
-          style={{
-            width: layout.worldWidth,
-            height: layout.worldHeight,
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          }}
-        >
-          <svg className={styles.edgesSvg} width={layout.worldWidth} height={layout.worldHeight}>
-            {graphEdges.map((edge) => {
-              const fromRect = layout.rects.get(edge.fromNodeId);
-              const toRect = layout.rects.get(edge.toNodeId);
-              if (!fromRect || !toRect) return null;
-              const d = bezier(
-                fromRect.x + fromRect.w,
-                fromRect.y + fromRect.h / 2,
-                toRect.x,
-                toRect.y + toRect.h / 2,
-              );
-              const isActive =
-                selectedNodeId === edge.fromNodeId || selectedNodeId === edge.toNodeId;
-              const isFlowing =
-                runningStep === edge.fromNodeId ||
-                runningStep === edge.toNodeId;
-
-              return (
-                <g key={edge.id}>
-                  <path
-                    d={d}
-                    className={
-                      isFlowing
-                        ? styles.edgeFlow
-                        : isActive
-                          ? styles.edgeActive
-                          : styles.edgeBase
-                    }
-                  />
-                  <path
-                    d={d}
-                    className={styles.edgeHit}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      removeEdge(edge.id);
-                      notification.info({ title: "已断开节点连线" });
-                    }}
-                  >
-                    <title>点击断开连线</title>
-                  </path>
-                </g>
-              );
+                <button aria-label="断开连线" disabled={locked} onClick={() => removeEdge(edge.id)}><X size={12}/></button>
+              </div>;
             })}
-            {wireDraft ? (
-              <path
-                d={bezier(wireDraft.startX, wireDraft.startY, wireDraft.curX, wireDraft.curY)}
-                className={styles.edgeDraft}
-              />
-            ) : null}
-          </svg>
+          </div>}
+          {rewrite && node.prompt && <input aria-label="改写要求" value={node.instruction ?? ""} disabled={locked}
+            placeholder="改写要求，留空则润色" onChange={(event) => edit(node, { instruction: event.target.value })}/>}
+          {audio ? <CanvasAudio node={node} text={[upstreamText, node.prompt].filter(Boolean).join("\n")} disabled={locked} onChange={(fields) => edit(node, fields)}/>
+            : !plain && <fieldset className={styles.controls} disabled={locked}>
+              {(video || image) && <button title={video ? "选择首帧" : "添加参考图"} onClick={() => openAssets(node.id)}><Plus size={16}/></button>}
+              {(video || image) && mediaSettings(node)}
+              {modelSelect(node)}
+              {url && <button title="查看结果" onClick={() => setEditing(undefined)}><ImageIcon size={15}/></button>}
+              <button className={styles.go} aria-label={"运行" + node.title} title={text ? "AI 改写" : "生成"} onClick={() => void runNode(node)}>
+                <ArrowUp size={18}/>
+              </button>
+            </fieldset>}
+        </>}
+        {runningStep === node.id && <div className={styles.status}>生成中 {node.progress ?? 0}%</div>}
+        {node.error && <div className={styles.error} title={node.error}>{node.error}</div>}
+      </>}
+    </article>;
+  }
 
-          {graphNodes.map((node) => {
-            const rect = layout.rects.get(node.id)!;
-            const badge = nodeKindBadge(node.kind);
-            const linkedShot = node.shotId ? shotMap.get(node.shotId) : undefined;
-            const isSelected = selectedNodeId === node.id;
-            const isReady =
-              node.kind === "img2vid"
-                ? linkedShot
-                  ? Boolean(linkedShot.videoUrl)
-                  : node.status === "READY"
-                : node.status === "READY";
-            const framePreviewUrl =
-              node.kind === "text2img"
-                ? (linkedShot
-                    ? resolveFrameUrl(linkedShot.frame, detail, state.characters, models)
-                    : undefined) ?? node.previewUrl
-                : node.kind === "product"
-                  ? node.previewUrl ?? (productThumb ? assetPreviewUrl(productThumb) : undefined)
-                  : undefined;
 
-            return (
-              <article
-                key={node.id}
-                data-node="true"
-                data-node-id={node.id}
-                data-category={node.kind}
-                className={styles.node}
-                data-selected={isSelected}
-                data-dragging={dragState?.nodeId === node.id && dragState.moved}
-                data-running={runningStep === node.id}
-                style={{ left: rect.x, top: rect.y, width: rect.w, minHeight: rect.h }}
-                onPointerDown={(e) => startDragNode(e, node.id)}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedNodeId(node.id);
-                }}
-              >
-                {node.kind !== "cast" && node.kind !== "product" ? (
-                  <button
-                    type="button"
-                    data-port="true"
-                    data-port-dir="in"
-                    data-port-node={node.id}
-                    data-ptype={node.kind}
-                    className={styles.portIn}
-                    aria-label={`连接到${node.title}`}
-                    onClick={(e) => handleInputPortClick(e, node.id)}
-                  />
-                ) : null}
-
-                <div className={styles.nodeHead}>
-                  <span className={styles.nodeTitle}>
-                    <GripVertical size={12} className={styles.dragGrip} aria-hidden />
-                    {node.kind === "text2img" || node.kind === "material" ? (
-                      <ImageIcon size={12} color="#c4b5fd" aria-hidden />
-                    ) : node.kind === "img2vid" ? (
-                      <Film size={12} color="#6ee7b7" aria-hidden />
-                    ) : node.kind === "cast" ? (
-                      <UserRound size={12} color="#7dd3fc" aria-hidden />
-                    ) : node.kind === "product" ? (
-                      <Package size={12} color="#7dd3fc" aria-hidden />
-                    ) : node.kind === "audio" ? (
-                      <Mic size={12} color="#fcd34d" aria-hidden />
-                    ) : node.kind === "output" ? (
-                      <Layers size={12} color="var(--accent)" aria-hidden />
-                    ) : (
-                      <Type size={12} color="var(--accent)" aria-hidden />
-                    )}
-                    {node.title}
-                  </span>
-                  <div className={styles.nodeHeadRight}>
-                    <span
-                      className={styles.nodeBadge}
-                      data-tone={isReady && node.kind === "img2vid" ? "success" : badge.tone}
-                    >
-                      {isReady && node.kind === "img2vid" ? "已完成" : badge.label}
-                    </span>
-                    <button
-                      type="button"
-                      className={styles.nodeIconBtn}
-                      aria-label={`删除节点 ${node.title}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        deleteNode(node.id);
-                      }}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 文生图节点：内联模型选择 + 单帧预览 */}
-                {node.kind === "text2img" || node.kind === "material" ? (
-                  <>
-                    <div
-                      className={styles.nodeModelRow}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span className={styles.nodeModelTag}>{node.kind === "material" ? "生图模型" : "文生图"}</span>
-                      <Select
-                        size="small"
-                        className={styles.nodeModelSelect}
-                        aria-label={`${node.title} 文生图模型`}
-                        value={choices.imageKey(linkedShot?.frame.imageModel || node.model)}
-                        options={imageModelSelectOptions}
-                        placeholder="配置生图模型"
-                        onChange={(imageModel) => {
-                          if (node.shotId) {
-                            patchShotAndLinkedNode(
-                              node.shotId,
-                              (shot) => ({ ...shot, frame: { ...shot.frame, imageModel } }),
-                              (n) => (n.id === node.id ? { ...n, model: imageModel } : n),
-                            );
-                          } else {
-                            patchNode(node.id, (n) => ({ ...n, model: imageModel }));
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className={styles.kfSingle}>
-                      {framePreviewUrl || node.previewUrl ? (
-                        <img src={framePreviewUrl || node.previewUrl} alt={node.title} />
-                      ) : (
-                        <span>{(linkedShot?.visualDesc || node.prompt).slice(0, 26) || "点击生成画面"}</span>
-                      )}
-                    </div>
-                  </>
-                ) : null}
-
-                {/* 图生视频节点：内联模型选择 + 进度条 */}
-                {node.kind === "img2vid" ? (
-                  <>
-                    <div
-                      className={styles.nodeModelRow}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span className={styles.nodeModelTag}>图生视频</span>
-                      <Select<string>
-                        size="small"
-                        className={styles.nodeModelSelect}
-                        aria-label={`${node.title} 图生视频模型`}
-                        value={choices.videoKey(linkedShot?.videoModel ?? node.model)}
-                        options={videoModelSelectOptions}
-                        placeholder="配置视频模型"
-                        notFoundContent="设置 → 添加方舟视频模型"
-                        onChange={(videoModel) => {
-                          if (node.shotId) {
-                            patchShotAndLinkedNode(
-                              node.shotId,
-                              (shot) => ({ ...shot, videoModel }),
-                              (n) => (n.id === node.id ? { ...n, model: videoModel } : n),
-                            );
-                          } else {
-                            patchNode(node.id, (n) => ({ ...n, model: videoModel }));
-                          }
-                        }}
-                      />
-                    </div>
-                    <p className={styles.nodeBodyText}>
-                      {node.prompt}
-                    </p>
-                    {linkedShot?.videoUrl && <video src={linkedShot.videoUrl} muted playsInline preload="metadata" style={{ width: "100%", height: 72, objectFit: "contain" }} />}
-                    <div className={styles.miniProgress}>
-                      <div
-                        className={styles.miniProgressFill}
-                        data-done={isReady}
-                        style={{
-                          width: `${isReady ? 100 : linkedShot?.videoProgress ?? node.progress ?? 0}%`,
-                        }}
-                      />
-                    </div>
-                  </>
-                ) : null}
-
-                {/* 配音 / 配乐节点：内联音频模型选择 */}
-                {node.kind === "audio" ? (
-                  <>
-                    <div
-                      className={styles.nodeModelRow}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span className={styles.nodeModelTag}>音频模型</span>
-                      <Select
-                        size="small"
-                        className={styles.nodeModelSelect}
-                        aria-label={`${node.title} 音频模型`}
-                        value={node.model}
-                        options={audioModelSelectOptions}
-                        onChange={(model) => patchNode(node.id, (n) => ({ ...n, model }))}
-                      />
-                    </div>
-                    <p className={styles.nodeBodyText}>{node.prompt}</p>
-                  </>
-                ) : null}
-
-                {/* 演员（模特库）节点 */}
-                {node.kind === "cast" ? (
-                  <div className={styles.castStrip}>
-                    <div className={styles.castAvatar}>
-                      {state.characters[0] &&
-                      resolveCharacterPortrait(state.characters[0], models) ? (
-                        <img
-                          src={resolveCharacterPortrait(state.characters[0], models)}
-                          alt={state.characters[0].name}
-                        />
-                      ) : (
-                        <UserRound size={16} aria-hidden />
-                      )}
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600 }}>
-                        {state.characters[0]?.name || "主角"}
-                      </div>
-                      <p className={styles.nodeBodyText}>
-                        {state.characters[0]?.modelName
-                          ? `模特库 · ${state.characters[0].modelName}`
-                          : "点击下方 AI 智能选角或换模特"}
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* 商品参考图节点 */}
-                {node.kind === "product" ? (
-                  <div className={styles.castStrip}>
-                    <div className={styles.castAvatar}>
-                      {framePreviewUrl ? (
-                        <img src={framePreviewUrl} alt={detail.name} />
-                      ) : (
-                        <Package size={16} aria-hidden />
-                      )}
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600 }}>{detail.name}</div>
-                      <p className={styles.nodeBodyText}>
-                        {(detail.verifiedFacts ?? []).slice(0, 2).join(" · ") ||
-                          `${detail.assets.length} 张商品参考素材`}
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* 剧本 / 提示词节点 */}
-                {node.kind === "prompt" ? (
-                    <>
-                    <div className={styles.nodeModelRow} onPointerDown={(event) => event.stopPropagation()}>
-                      <Select className={styles.nodeModelSelect} size="small" aria-label="剧本模型"
-                        options={choices.script} value={choices.scriptKey(node.model)} placeholder="选择推理模型"
-                        onChange={(model) => patchNode(node.id, (item) => ({ ...item, model }))} />
-                    </div>
-                    <p className={styles.nodeBodyText}>{node.script?.summary ?? node.prompt}</p>
-                  </>
-
-                ) : null}
-
-                {/* 成片合成节点 */}
-                {node.kind === "output" ? (
-                  <>
-                    <div className={styles.beatDots}>
-                      <span className={styles.beatPill}>画面轨</span>
-                      <span className={styles.beatPill}>配音字幕</span>
-                      <span className={styles.beatPill}>音效配乐</span>
-                    </div>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<ArrowRight size={12} />}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onOpenSynthesis();
-                      }}
-                    >
-                      预览与导出成片（{readyCount}/{shots.length}）
-                    </Button>
-                  </>
-                ) : null}
-
-                {/* 底部快捷动作与 TapNow 下游派生按钮 */}
-                {node.kind !== "output" ? (
-                  <div className={styles.nodeFooter}>
-                    {node.kind === "cast" ? (
-                      <>
-                        <button
-                          type="button"
-                          className={styles.nodeActionBtn}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleSmartCast();
-                          }}
-                        >
-                          <Sparkles size={10} /> AI 智能选角
-                        </button>
-                        <div className={styles.nodeFooterActions}>
-                          <button
-                            type="button"
-                            className={styles.nodeActionBtn}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setModelPickerOpen(true);
-                            }}
-                          >
-                            换模特
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.nodeActionBtn}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleQuickChainNext(node);
-                            }}
-                          >
-                            + 接文生图
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span>
-                          {node.kind === "img2vid"
-                            ? `${linkedShot?.durationSec ?? node.durationSec ?? 5}s`
-                            : node.kind === "text2img"
-                              ? node.aspectRatio ?? state.brief.aspectRatio
-                              : "可连线"}
-                        </span>
-                        <div className={styles.nodeFooterActions}>
-                          {node.kind === "material" || node.kind === "text2img" ||
-                          node.kind === "img2vid" ||
-                          node.kind === "prompt" ? (
-                            <button
-                              type="button"
-                              className={styles.nodeActionBtn}
-                              aria-label={`运行${node.title}`}
-                              disabled={Boolean(runningStep)}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                runSingleNode(node);
-                              }}
-                            >
-                              {node.kind === "text2img" ? (
-                                <>
-                                  <RefreshCw size={10} /> {isReady ? "重画" : "生成"}
-                                </>
-                              ) : (
-                                <>
-                                  <Play size={10} /> {isReady ? "重跑" : "生成"}
-                                </>
-                              )}
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className={styles.nodeActionBtn}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleQuickChainNext(node);
-                            }}
-                          >
-                            {node.kind === "material" ? "+ 接剧本" : node.kind === "text2img"
-                              ? "+ 接图生视频"
-                              : node.kind === "img2vid" || node.kind === "audio"
-                                ? "+ 接成片"
-                                : "+ 接文生图"}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ) : null}
-
-                {node.kind !== "output" ? (
-                  <button
-                    type="button"
-                    data-port="true"
-                    data-port-dir="out"
-                    data-port-node={node.id}
-                    data-ptype={node.kind}
-                    data-active={pendingWireFrom === node.id}
-                    className={styles.portOut}
-                    aria-label={`从${node.title}拖出连线`}
-                    title="拖拽或点击连线"
-                    onPointerDown={(e) => handleOutputPortPointerDown(e, node.id)}
-                    onClick={(e) => handleOutputPortClick(e, node.id)}
-                  />
-                ) : null}
-              </article>
-            );
+  const source = nodeFor(nodeMenu.source);
+  const menuKinds = canvasKinds.filter((kind) => !source || canConnect(state, source, { ...source, id: "new", kind }));
+  return <div className={styles.shell}>
+    <div ref={viewportRef} className={styles.canvasViewport} aria-label="视频生成节点画布"
+      data-panning={panning} data-connecting={Boolean(wireDraft)}
+      style={{ backgroundPosition: pan.x + "px " + pan.y + "px", backgroundSize: 24 * zoom + "px " + 24 * zoom + "px" }}
+      onPointerDown={onCanvasPointerDown} onPointerMove={onCanvasPointerMove} onPointerUp={onCanvasPointerUp}
+      onPointerCancel={onCanvasPointerUp} onWheel={onCanvasWheel} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
+      <div className={styles.world} style={{ transform: "translate(" + pan.x + "px," + pan.y + "px) scale(" + zoom + ")" }}>
+        <svg className={styles.wires} width={layout.worldWidth} height={layout.worldHeight}>
+          {graphEdges.map((edge) => {
+            const from = layout.rects.get(edge.fromNodeId);
+            const to = layout.rects.get(edge.toNodeId);
+            if (!from || !to) return null;
+            return <path key={edge.id} d={bezier(from.x + from.w, from.y + from.h / 2, to.x, to.y + to.h / 2)}
+              data-active={selectedEdge === edge.id || selectedNodeId === edge.toNodeId || selectedNodeId === edge.fromNodeId}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                setSelectedEdge(edge.id);
+                setSelectedNodeId(null);
+              }}/>;
           })}
-        </div>
-
-        {/* 左下角缩放与节点计数 */}
-        <div
-          className={styles.canvasControls}
-          data-canvas-ui="true"
-          role="group"
-          aria-label="画布缩放控制"
-        >
-          <Button
-            size="small"
-            type="text"
-            aria-label="缩小画布"
-            icon={<Minus size={12} />}
-            onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
-          />
-          <span>{Math.round(zoom * 100)}%</span>
-          <Button
-            size="small"
-            type="text"
-            aria-label="放大画布"
-            icon={<Plus size={12} />}
-            onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-          />
-          <Tooltip title="复位视野">
-            <Button
-              size="small"
-              type="text"
-              aria-label="复位画布"
-              icon={<Focus size={12} />}
-              onClick={() => {
-                setZoom(0.92);
-                setPan({ x: 24, y: 12 });
-              }}
-            />
-          </Tooltip>
-          <span className={styles.canvasStats}>
-            {graphNodes.length} 节点 · {graphEdges.length} 连线
-          </span>
-        </div>
-
-        {/* TapNow 底部居中悬浮 AI 导演指令栏 */}
-        <section
-          className={styles.bottomAiDock}
-          data-canvas-ui="true"
-          aria-label="AI 导演指令栏"
-        >
-          <WandSparkles size={16} color="var(--accent)" aria-hidden />
-          <input
-            aria-label="AI 导演一句话指令"
-            placeholder="输入创意，新建剧本节点"
-            value={directorInput}
-            onChange={(event) => setDirectorInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) runFullAiPipeline();
-            }}
-          />
-          <Select size="small" aria-label="导演模型" showSearch optionFilterProp="label" style={{ width: 138 }}
-            value={choices.scriptKey(scriptModel)} options={choices.script} placeholder="选择剧本模型" onChange={setScriptModel} />
-          <Select<TvcPlatform>
-            size="small"
-            variant="borderless"
-            aria-label="目标渠道"
-            value={state.brief.platform}
-            style={{ width: 84 }}
-            options={TVC_PLATFORMS.map((v) => ({ value: v, label: v }))}
-            onChange={(platform) =>
-              commitState({ ...state, brief: { ...state.brief, platform } })
-            }
-          />
-          <Select<TvcDuration>
-            size="small"
-            variant="borderless"
-            aria-label="目标时长"
-            value={state.brief.targetDurationSec}
-            style={{ width: 62 }}
-            options={TVC_DURATIONS.map((v) => ({ value: v, label: `${v}s` }))}
-            onChange={(targetDurationSec) =>
-              commitState({ ...state, brief: { ...state.brief, targetDurationSec } })
-            }
-          />
-          <Select<TvcAspectRatio>
-            size="small"
-            variant="borderless"
-            aria-label="成片画幅"
-            value={state.brief.aspectRatio}
-            style={{ width: 62 }}
-            options={TVC_ASPECT_RATIOS.map((v) => ({ value: v, label: v }))}
-            onChange={(aspectRatio) =>
-              commitState({ ...state, brief: { ...state.brief, aspectRatio } })
-            }
-          />
-          <Button
-            size="small"
-            type="primary"
-            icon={<Sparkles size={13} />}
-            loading={Boolean(runningStep)}
-            onClick={() => runFullAiPipeline()}
-          >
-            新建剧本
-          </Button>
-        </section>
-
-        {/* 仅选中节点时浮出的右侧节点属性面板 */}
-        {selectedNode ? (
-          <aside
-            className={styles.inspectorDrawer}
-            data-canvas-ui="true"
-            aria-label="节点检视器"
-          >
-            <div className={styles.inspectorHead}>
-              <h3 className={styles.inspectorTitle}>{selectedNode.title}</h3>
-              <div className={styles.nodeHeadRight}>
-                <span className={styles.nodeBadge} data-tone={nodeKindBadge(selectedNode.kind).tone}>
-                  {nodeKindBadge(selectedNode.kind).label}
-                </span>
-                <button
-                  type="button"
-                  className={styles.nodeIconBtn}
-                  aria-label="关闭检视器"
-                  onClick={() => setSelectedNodeId(null)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            {selectedNode.kind !== "material" && selectedNode.kind !== "product" && selectedNode.kind !== "output" ? (
-              <div className={styles.aiBox}>
-                <span className={styles.aiBoxTitle}>
-                  <Sparkles size={13} aria-hidden />
-                  调整提示词
-                </span>
-                <Input.TextArea
-                  rows={2}
-                  size="small"
-                  aria-label="节点 AI 改稿指令"
-                  placeholder="补充画面风格、运镜或节奏"
-                  value={nodeAiInput}
-                  onChange={(event) => setNodeAiInput(event.target.value)}
-                />
-                <div className={styles.quickAiRow}>
-                  {["改为微距特写", "温暖电影光", "加快节奏"].map((cmd) => (
-                    <button
-                      key={cmd}
-                      type="button"
-                      className={styles.quickAiBtn}
-                      onClick={() => handleNodeAiCommand(selectedNode, cmd)}
-                    >
-                      {cmd}
-                    </button>
-                  ))}
-                </div>
-                <Button
-                  size="small"
-                  type="primary"
-                  icon={<WandSparkles size={12} />}
-                  onClick={() => handleNodeAiCommand(selectedNode, nodeAiInput || "优化当前节点")}
-                >
-                  追加到提示词
-                </Button>
-              </div>
-            ) : null}
-
-            <div className={styles.section}>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>节点名称</span>
-                <Input
-                  size="small"
-                  aria-label="节点名称"
-                  value={selectedNode.title}
-                  onChange={(event) =>
-                    patchNode(selectedNode.id, (n) => ({ ...n, title: event.target.value }))
-                  }
-                />
-              </label>
-
-              {selectedNode.kind === "prompt" && (
-                <label className={styles.field}>剧本模型
-                  <Select aria-label="检视器剧本模型" showSearch optionFilterProp="label" options={choices.script}
-                    value={choices.scriptKey(selectedNode.model)} placeholder="选择推理模型"
-                    onChange={(model) => patchNode(selectedNode.id, (item) => ({ ...item, model }))} />
-                  {choices.script.find((item) => item.value === choices.scriptKey(selectedNode.model))?.vision
-                    ? <span className={sharedStyles.muted}>视觉模型读取上游图片和素材描述</span>
-                    : <span className={sharedStyles.muted}>纯文本模型只读取素材描述，请写明人物、商品或场景特征</span>}
-                </label>
-              )}
-              {selectedNode.kind === "material" && (
-                <CanvasMaterial node={selectedNode} detail={detail} models={models}
-                  onChange={(patch) => patchNode(selectedNode.id, (item) => ({ ...item, ...patch }))} />
-              )}
-              {(selectedNode.kind === "text2img" || selectedNode.kind === "material") ? (
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>文生图模型</span>
-                  <Select
-                    size="small"
-                    aria-label="检视器文生图模型"
-                    value={choices.imageKey(selectedShot?.frame.imageModel || selectedNode.model)}
-                    options={imageModelSelectOptions}
-                        placeholder="配置生图模型"
-                    onChange={(imageModel) => {
-                      if (selectedNode.shotId) {
-                        patchShotAndLinkedNode(
-                          selectedNode.shotId,
-                          (s) => ({ ...s, frame: { ...s.frame, imageModel } }),
-                          (n) => (n.id === selectedNode.id ? { ...n, model: imageModel } : n),
-                        );
-                      } else {
-                        patchNode(selectedNode.id, (n) => ({ ...n, model: imageModel }));
-                      }
-                    }}
-                  />
-                </label>
-              ) : null}
-
-              {selectedNode.kind === "img2vid" ? (
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>图生视频模型</span>
-                  <Select<string>
-                    size="small"
-                    aria-label="检视器图生视频模型"
-                    value={choices.videoKey(selectedShot?.videoModel ?? selectedNode.model)}
-                    options={videoModelSelectOptions}
-                        placeholder="配置视频模型"
-                        notFoundContent="设置 → 添加方舟视频模型"
-                    onChange={(videoModel) => {
-                      if (selectedNode.shotId) {
-                        patchShotAndLinkedNode(
-                          selectedNode.shotId,
-                          (s) => ({ ...s, videoModel }),
-                          (n) => (n.id === selectedNode.id ? { ...n, model: videoModel } : n),
-                        );
-                      } else {
-                        patchNode(selectedNode.id, (n) => ({ ...n, model: videoModel }));
-                      }
-                    }}
-                  />
-                </label>
-              ) : null}
-
-              {selectedNode.kind === "audio" ? (
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>音频模型</span>
-                  <Select
-                    size="small"
-                    aria-label="检视器音频模型"
-                    value={selectedNode.model}
-                    options={audioModelSelectOptions}
-                    onChange={(model) => patchNode(selectedNode.id, (n) => ({ ...n, model }))}
-                  />
-                </label>
-              ) : null}
-
-              {selectedNode.kind === "cast" ? (
-                <>
-                  <div className={styles.quickAiRow}>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<Sparkles size={12} />}
-                      onClick={handleSmartCast}
-                    >
-                      AI 智能选角
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<UserPlus size={12} />}
-                      onClick={() => setModelPickerOpen(true)}
-                    >
-                      从模特库选角
-                    </Button>
-                  </div>
-                  {state.characters.map((char) => (
-                    <div key={char.id} className={styles.summaryCard}>
-                      <div className={styles.nodeHead}>
-                        <strong>{char.name}</strong>
-                        {char.hasReferenceFace ? (
-                          <span className={styles.nodeBadge} data-tone="success">
-                            <ScanFace size={10} /> 参考脸
-                          </span>
-                        ) : null}
-                      </div>
-                      <span>{char.modelName ? `关联模特：${char.modelName}` : "默认角色"}</span>
-                      <span>
-                        造型：{char.wardrobe} · 音色：{char.voiceProfile}
-                      </span>
-                    </div>
-                  ))}
-                </>
-              ) : null}
-
-              {selectedNode.kind === "product" ? (
-                <div className={styles.summaryCard}>
-                  <strong>{detail.name}</strong>
-                  <span>已核实卖点：{(detail.verifiedFacts ?? []).join("、") || "暂未填写"}</span>
-                  <span>禁用红线：{(detail.prohibitedClaims ?? []).join("、") || "无"}</span>
-                </div>
-              ) : null}
-
-              {selectedNode.kind !== "cast" &&
-              selectedNode.kind !== "product" &&
-              selectedNode.kind !== "output" ? (
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    {selectedNode.kind === "material" ? "素材描述 / 生图提示词" : selectedNode.kind === "text2img"
-                      ? "画面提示词"
-                      : selectedNode.kind === "img2vid"
-                        ? "运镜 / 动作描述"
-                        : "节点内容"}
-                  </span>
-                  <Input.TextArea
-                    rows={3}
-                    size="small"
-                    aria-label="节点提示词"
-                    value={
-                      selectedNode.kind === "text2img" && selectedShot
-                        ? selectedShot.frame.prompt
-                        : selectedNode.prompt
-                    }
-                    onChange={(event) => {
-                      const val = event.target.value;
-                      if (selectedNode.kind === "text2img" && selectedNode.shotId) {
-                        patchShotAndLinkedNode(
-                          selectedNode.shotId,
-                          (s) => ({ ...s, frame: { ...s.frame, prompt: val } }),
-                          (n) => (n.id === selectedNode.id ? { ...n, prompt: val } : n),
-                        );
-                      } else {
-                        patchNode(selectedNode.id, (n) => ({ ...n, prompt: val }));
-                        if (selectedNode.kind === "img2vid" && selectedNode.shotId) {
-                          patchShotAndLinkedNode(selectedNode.shotId, (shot) => ({ ...shot, motionPrompt: val }));
-                        }
-                      }
-                    }}
-                  />
-                </label>
-              ) : null}
-
-              {selectedNode.kind === "img2vid" && selectedShot && (
-                <label className={styles.field}>首帧来源
-                  <Select aria-label="首帧来源" placeholder="选择项目图片或连接文生图节点"
-                    value={inputsFor(state, selectedNode.id).find(isImageNode)?.id ?? selectedShot.frame.sourceId}
-                    options={[
-                      ...graphNodes.filter((item) => isImageNode(item) && item.kind !== "cast" && item.reference?.kind !== "portrait" && item.reference?.kind !== "face")
-                        .map((item) => ({ value: item.id, label: item.title })),
-                      ...detail.outputs.map((item, i) => ({ value: item.id, label: "项目成图 " + (i + 1) })),
-                      ...detail.assets.filter((item) => item.mimeType.startsWith("image/"))
-                        .map((item) => ({ value: item.id, label: item.originalName ?? "商品图片" })),
-                    ]}
-                    onChange={(id) => {
-                      const latest = stateRef.current;
-                      const imageIds = inputsFor(latest, selectedNode.id).filter(isImageNode).map((item) => item.id);
-                      commitState({ ...latest, graphEdges: latest.graphEdges.filter((edge) => edge.toNodeId !== selectedNode.id || !imageIds.includes(edge.fromNodeId)) });
-                      if (graphNodes.some((n) => n.id === id)) {
-                        addEdge(id, selectedNode.id);
-                        return;
-                      }
-                      const output = detail.outputs.find((item) => item.id === id);
-
-                      patchShotAndLinkedNode(selectedShot.id, (shot) => ({
-                        ...shot, videoUrl: undefined, videoStatus: "IDLE", videoProgress: 0,
-                        frame: { ...shot.frame, localUrl: undefined, sourceKind: output ? "OUTPUT" : "ASSET", sourceId: id,
-                          label: output ? "项目成图" : "商品图片", status: "READY" },
-                      }));
-                    }} />
-                </label>
-              )}
-              {selectedNode.error && <p role="alert" style={{ color: "var(--danger)" }}>{selectedNode.error}</p>}
-              {scriptInput?.script && selectedNode.kind !== "prompt" && (
-                <label className={styles.field}>引用分镜
-                  <Select aria-label="引用分镜" value={selectedNode.scriptShotIndex ?? 0}
-                    options={scriptInput.script.shots.map((part, index) => ({ value: index, label: shotLabel(index) + " · " + part.visual }))}
-                    onChange={(index) => {
-                      const part = scriptInput.script!.shots[index]!;
-                      patchNode(selectedNode.id, (item) => ({ ...item, scriptShotIndex: index, prompt: item.kind === "img2vid" ? part.motion : part.visual }));
-                      if (selectedShot) patchShotAndLinkedNode(selectedShot.id, (shot) => ({
-                        ...shot, dialogue: part.dialogue, durationSec: part.seconds, motionPrompt: part.motion,
-                        frame: { ...shot.frame, prompt: part.visual },
-                      }));
-                    }} />
-                </label>
-              )}
-              {selectedNode.script && <div className={styles.summaryCard}>
-                <Button type="primary" size="small" onClick={() => {
-                  commitState(expandScript(state, detail, selectedNode));
-                  showExpandedGraph(selectedNode);
-                }}>展开分镜</Button>
-                <strong>{selectedNode.script.summary}</strong>
-                {selectedNode.script.shots.map((part, index) => (
-                  <span key={index}>{shotLabel(index)} · {part.seconds}s · {part.visual} {part.dialogue}</span>
-                ))}
-              </div>}
-              {selectedNode.kind === "img2vid" && selectedShot?.videoUrl && (
-                <video src={selectedShot.videoUrl} controls playsInline style={{ width: "100%", maxHeight: 240 }} />
-              )}
-              {selectedShot && (selectedNode.kind === "text2img" || selectedNode.kind === "img2vid") ? (
-                <>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {shotLabel(Math.max(0, selectedShotIndex))} 镜头风格
-                    </span>
-                    <Select<CameraStyle>
-                      size="small"
-                      aria-label="微调镜头风格"
-                      value={selectedShot.cameraStyle}
-                      options={CAMERA_STYLES.map((v) => ({ value: v, label: v }))}
-                      onChange={(cameraStyle) =>
-                        patchShotAndLinkedNode(selectedShot.id, (s) => ({ ...s, cameraStyle }))
-                      }
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>台词 / 旁白</span>
-                    <Input
-                      size="small"
-                      aria-label="微调台词"
-                      value={selectedShot.dialogue}
-                      placeholder="留空则该镜头为纯画面"
-                      onChange={(event) =>
-                        patchShotAndLinkedNode(selectedShot.id, (s) => ({
-                          ...s,
-                          dialogue: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                </>
-              ) : null}
-
-              {selectedNode.kind === "prompt" && blockingIssues.length > 0 ? (
-                <div className={styles.summaryCard}>
-                  <span style={{ color: "var(--danger)" }}>
-                    <ShieldAlert size={12} /> {blockingIssues[0]?.message}
-                  </span>
-                  <Button size="small" danger onClick={handleAiFixCompliance}>
-                    AI 一键合规改写
-                  </Button>
-                </div>
-              ) : selectedNode.kind === "prompt" && shots.length > 0 ? (
-                <div className={styles.summaryCard}>
-                  <span style={{ color: "var(--success)" }}>
-                    <CheckCircle2 size={12} /> 全部关联镜头台词合规
-                  </span>
-                </div>
-              ) : null}
-
-              {selectedNode.kind === "output" ? (
-                <div className={styles.summaryCard}>
-                  <strong>成片概览</strong>
-                  <span>
-                    共 {shots.length} 镜头 · 总时长 {totalSec}s · 已就绪 {readyCount}/{shots.length}
-                  </span>
-                  <Button type="primary" size="small" onClick={onOpenSynthesis}>
-                    进入成片预览与导出
-                  </Button>
-                </div>
-              ) : null}
-
-              <div className={styles.quickAiRow}>
-                {isImageNode(selectedNode) && selectedNode.kind !== "material" && (
-                  <Button size="small" onClick={() => handleSpawnNode("prompt", undefined, selectedNode.id)}>接剧本</Button>
-                )}
-                {selectedNode.kind === "prompt" && (
-                  <Button size="small" onClick={() => handleSpawnNode("img2vid", undefined, selectedNode.id)}>接图生视频</Button>
-                )}
-                {selectedNode.kind === "material" && selectedNode.reference?.kind !== "portrait" && selectedNode.reference?.kind !== "face" && (
-                  <Button size="small" onClick={() => handleSpawnNode("img2vid", undefined, selectedNode.id)}>接图生视频</Button>
-                )}
-                {selectedNode.kind === "material" && (
-                  <Button size="small" onClick={() => handleSpawnNode("text2img", undefined, selectedNode.id)}>接文生图</Button>
-                )}
-                {selectedNode.kind === "material" || selectedNode.kind === "text2img" ||
-                selectedNode.kind === "img2vid" ||
-                selectedNode.kind === "prompt" ? (
-                  <Button
-                    size="small"
-                    type="primary"
-                    icon={<Play size={12} />}
-                    loading={runningStep === selectedNode.id}
-                    disabled={Boolean(runningStep)}
-                    onClick={() => runSingleNode(selectedNode)}
-                  >
-                    {selectedNode.kind === "prompt" ? "生成剧本" : selectedNode.kind === "material" ? "生成图片" : "运行该节点"}
-                  </Button>
-                ) : null}
-                {selectedNode.kind !== "output" ? (
-                  <Button
-                    size="small"
-                    icon={<Plus size={12} />}
-                    onClick={() => handleQuickChainNext(selectedNode)}
-                  >
-                    {selectedNode.kind === "material" ? "接剧本" : selectedNode.kind === "text2img"
-                      ? "接图生视频"
-                      : selectedNode.kind === "img2vid" || selectedNode.kind === "audio"
-                        ? "接成片合成"
-                        : "接文生图"}
-                  </Button>
-                ) : null}
-                <Button
-                  size="small"
-                  danger
-                  type="text"
-                  icon={<Trash2 size={12} />}
-                  onClick={() => deleteNode(selectedNode.id)}
-                >
-                  删除
-                </Button>
-              </div>
-            </div>
-
-            {selectedNode.kind !== "product" && selectedNode.kind !== "cast" && graphNodes.length > 1 && (
-              <label className={styles.field}>添加上游
-                <Select aria-label="添加上游" placeholder="选择节点建立连线" showSearch optionFilterProp="label"
-                  options={graphNodes.filter((item) =>
-                    !relatedEdges.some((edge) => edge.fromNodeId === item.id) && canConnect(state, item, selectedNode)
-                  ).map((item) => ({ label: item.title, value: item.id }))}
-                  notFoundContent="暂无可连接的节点"
-                  onChange={(id) => addEdge(id, selectedNode.id)} />
-              </label>
-            )}
-            {relatedEdges.length > 0 ? (
-              <div className={styles.summaryCard}>
-                <strong>已连接端口（{relatedEdges.length}）</strong>
-                <div className={styles.wireList}>
-                  {relatedEdges.map((edge) => (
-                    <div key={edge.id} className={styles.wireRow}>
-                      <span>
-                        {nodeTitleMap.get(edge.fromNodeId) ?? "节点"} →{" "}
-                        {nodeTitleMap.get(edge.toNodeId) ?? "节点"}
-                      </span>
-                      <Button
-                        size="small"
-                        type="text"
-                        danger
-                        icon={<Unlink size={11} />}
-                        aria-label="断开连线"
-                        onClick={() => removeEdge(edge.id)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </aside>
-        ) : null}
+          {wireDraft && <path className={styles.draft} d={bezier(wireDraft.startX, wireDraft.startY, wireDraft.curX, wireDraft.curY)}/>}
+        </svg>
+        {graphNodes.map(card)}
       </div>
+      {!graphNodes.length && <div className={styles.empty} data-canvas-ui="true">
+        <h2>空白创作画布</h2>
+        {state.canvasClearedByUser && allShots.length > 0 && <button onClick={() => {
+          const next = syncTvcStateToCanvasGraph(state, detail, "replace", { force: true });
+          commitState(next);
+          fit(next.graphNodes);
+        }}>从分镜重新同步画布</button>}
+        <div>{canvasKinds.map((kind) => {
+          const Icon = kinds[kind].icon;
+          return <button key={kind} disabled={busy} onClick={() => spawn(kind)}><Icon size={19}/>{kinds[kind].label}</button>;
+        })}</div>
+      </div>}
+      <nav className={styles.dock} data-canvas-ui="true">
+        <button className={styles.go} aria-label="新增节点" disabled={busy} onClick={() => {
+          setPendingWireFrom(null);
+          setNodeMenu({ open: !nodeMenu.open, screenX: 68, screenY: 70 });
+        }}><Plus size={20}/></button>
+        {canvasKinds.map((kind) => {
+          const Icon = kinds[kind].icon;
+          return <button key={kind} title={"添加" + kinds[kind].label} disabled={busy} onClick={() => spawn(kind)}><Icon size={18}/></button>;
+        })}
+        <button title="自动布局" disabled={busy} onClick={() => {
+          const nodes = arrangeNodes(state, { x: 90, y: 80 });
+          commitState({ ...state, graphNodes: nodes });
+          fit(nodes);
+        }}><LayoutGrid size={18}/></button>
+      </nav>
+      <div className={styles.top} data-canvas-ui="true">
+        <button onClick={onBackToFlow}>返回广告流</button>
+        <button disabled={busy} onClick={() => setTemplatesOpen(!templatesOpen)}>模板</button>
+        <button onClick={onOpenShots}>镜头</button>
+        <button onClick={onOpenSynthesis}>成片</button>
 
-      <Modal
-        title="从模特库选角"
-        open={modelPickerOpen}
-        footer={null}
-        onCancel={() => setModelPickerOpen(false)}
-        width={660}
-        destroyOnHidden
-      >
-        <div className={sharedStyles.colStack}>
-          <div className={sharedStyles.panelHead}>
-            <Input
-              allowClear
-              prefix={<Search size={14} />}
-              placeholder="搜索模特姓名或特征"
-              aria-label="搜索模特库"
-              style={{ maxWidth: 280 }}
-              value={modelSearch}
-              onChange={(event) => setModelSearch(event.target.value)}
-            />
-            <div className={sharedStyles.actions}>
-              <Button
-                size="small"
-                type="primary"
-                icon={<Plus size={13} />}
-                onClick={() => {
-                  setModelPickerOpen(false);
-                  setCreatingModel(true);
-                }}
-              >
-                现场新建模特
-              </Button>
-              <Link to="/models">
-                <Button size="small">打开模特库</Button>
-              </Link>
-            </div>
-          </div>
-
-          {filteredModels.length === 0 ? (
-            <div className={sharedStyles.banner}>
-              <span>模特库暂无可选项，可点右上角「现场新建模特」。</span>
-            </div>
-          ) : (
-            <div className={sharedStyles.pickerGrid}>
-              {filteredModels.map((model: EcomModel) => {
-                const url = model.selectedPortrait?.url ?? model.referenceFaceUrl;
-                const linked = state.characters.some((c) => c.modelId === model.id);
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    className={sharedStyles.pickerCard}
-                    data-selected={linked}
-                    onClick={() => {
-                      const nextChar = characterFromEcomModel(model);
-                      commitState({
-                        ...state,
-                        characters: [nextChar],
-                        graphNodes: state.graphNodes.map((n) =>
-                          n.kind === "cast" ? { ...n, status: "READY" } : n,
-                        ),
-                      });
-                      setModelPickerOpen(false);
-                      notification.success({ title: `已绑定演员「${model.name}」` });
-                    }}
-                  >
-                    <div className={sharedStyles.pickerThumb}>
-                      {url ? <img src={url} alt={model.name} /> : <UserRound size={22} />}
-                    </div>
-                    <strong style={{ fontSize: 13 }}>{model.name}</strong>
-                    <span className={sharedStyles.muted}>{modelSpecSummary(model.spec)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      {creatingModel ? <ModelDesigner open onClose={() => setCreatingModel(false)} /> : null}
+        <button aria-label="模型设置" onClick={onOpenSettings}><Settings size={16}/></button>
+        <button data-active={assetsOpen} onClick={() => assetsOpen ? setAssetsOpen(false) : openAssets()}><PanelRight size={16}/>素材</button>
+      </div>
+      {templatesOpen && <div className={styles.templates} data-canvas-ui="true">
+        {TVC_TEMPLATE_PRESETS.map((template) => <button key={template.id} disabled={busy} onClick={() => {
+          setTemplatesOpen(false);
+          const result = spawn("prompt", undefined, undefined, template.directorPrompt);
+          const node = { ...result.node, free: false, model: agentModel ?? "" };
+          commitState({ ...result.state, brief: { ...state.brief, templateId: template.id, style: template.style,
+            targetDurationSec: template.durationSec, aspectRatio: template.aspectRatio },
+            graphNodes: result.state.graphNodes.map((item) => item.id === node.id ? node : item) });
+          void run("script", node, agentModel, undefined, undefined, true).then((ok) => {
+            if (ok) fit(stateRef.current.graphNodes);
+          });
+        }}>{template.name}</button>)}
+      </div>}
+      {nodeMenu.open && <div className={styles.menu} role="menu" data-canvas-ui="true" style={{ left: nodeMenu.screenX, top: nodeMenu.screenY }}>
+        <span>{source ? "引用该节点生成" : "新建节点"}</span>
+        {menuKinds.map((kind) => {
+          const Icon = kinds[kind].icon;
+          return <button role="menuitem" key={kind} disabled={busy} onClick={() => spawn(kind, nodeMenu.spawnWorld, source)}>
+            <Icon size={17}/>{kinds[kind].label}{source ? "生成" : ""}
+          </button>;
+        })}
+        {!menuKinds.length && <span>当前节点可用于成片</span>}
+      </div>}
+      <div className={styles.bottom} data-canvas-ui="true">
+        <button title="缩小" onClick={() => setZoom(Math.max(0.25, zoom - 0.1))}><Minus size={15}/></button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button title="放大" onClick={() => setZoom(Math.min(1.6, zoom + 0.1))}><Plus size={15}/></button>
+        <button title="适应画布" onClick={() => fit()}><Focus size={16}/></button>
+        <span>{graphNodes.length} 节点 · {graphEdges.length} 连线</span>
+        <button aria-label="清空画布" disabled={busy || !graphNodes.length} onClick={() => setClearOpen(!clearOpen)}><Trash2 size={15}/></button>
+        {clearOpen && <div className={styles.confirm}>
+          <span>清空节点和当前版本镜头？</span>
+          <button onClick={() => setClearOpen(false)}>取消</button>
+          <button onClick={handleClearCanvas}>确认清空</button>
+        </div>}
+      </div>
+      <form className={styles.agent} data-canvas-ui="true" onSubmit={(event) => {
+        event.preventDefault();
+        void runAgent();
+      }}>
+        <textarea aria-label="Agent 需求" placeholder="告诉 Agent 你想做什么，自动编排节点…" rows={2}
+          disabled={busy} value={directorInput} onChange={(event) => setDirectorInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void runAgent();
+            }
+          }}/>
+        <Select aria-label="导演模型" variant="borderless" options={choices.script} value={agentModel} disabled={busy}
+          placeholder="选择模型" onChange={setScriptModel}/>
+        <button className={styles.go} aria-label="Agent 编排" type="submit" disabled={busy || !directorInput.trim() || !agentModel}>
+          {runningStep === "agent" ? "…" : <ArrowUp size={18}/>}
+        </button>
+      </form>
+      {assetsOpen && <CanvasLibrary detail={detail} nodes={graphNodes} onClose={() => setAssetsOpen(false)}
+        onPick={(media) => {
+          const target = nodeFor(assetTarget);
+          const result = spawn("material", target ? { x: target.x - columnGap, y: target.y } : undefined);
+          const material = { ...result.node, ...media, prompt: media.title, status: "READY" as const };
+          const next = { ...result.state, graphNodes: result.state.graphNodes.map((item) => item.id === material.id ? material : item) };
+          commitState(next);
+          if (target) {
+            addEdge(material.id, target.id);
+            reveal(target);
+          }
+          setAssetsOpen(false);
+        }}/>}
     </div>
-  );
+  </div>;
 }

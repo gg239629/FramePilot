@@ -4,7 +4,7 @@ import { EcomSuiteFile, EditReferenceAsset, EditTurn, Job, LayerBbox, LongImageE
 import { MAX_SUITE_FORGE_INSTRUCTION_LENGTH, MAX_SUITE_FORGE_NAME_LENGTH, MAX_SUITE_FORGE_SHOTS, MAX_SUITE_FORGE_SOURCES, MIN_SUITE_FORGE_SHOTS } from "./limits.js";
 import { schemaRef } from "./ref.js";
 
-export const TestProviderInput = Type.Object({ modelId: Type.String({ minLength: 1 }), kind: Type.Optional(Type.Union([Type.Literal("reasoning"), Type.Literal("image"), Type.Literal("segmentation")], { description: "segmentation probes the declared segmentation API with zero cost." })) }, { $id: "#/components/schemas/TestProviderInput" });
+export const TestProviderInput = Type.Object({ modelId: Type.String({ minLength: 1 }), kind: Type.Optional(Type.Union([Type.Literal("reasoning"), Type.Literal("image"), Type.Literal("segmentation"), Type.Literal("embedding"), Type.Literal("visual_review")], { description: "segmentation and embedding probe connectivity with zero generation cost." })) }, { $id: "#/components/schemas/TestProviderInput" });
 export type TestProviderInput = Static<typeof TestProviderInput>;
 
 export const DiscoverProviderModelsInput = Type.Object({

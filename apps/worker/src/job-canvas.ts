@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import sharp from "sharp";
-import { writeCanvasScript } from "@ecomgen/agent";
+import { writeCanvasScript, writeCanvasText } from "@ecomgen/agent";
 import type { CanvasJobInput } from "@ecomgen/contracts";
 import { EXTERNAL_REQUEST_STARTED, type JobRecord } from "@ecomgen/core";
 import { buildReasoningModel } from "@ecomgen/providers";
@@ -30,7 +30,7 @@ export async function executeCanvas(ctx: WorkerContext, job: JobRecord, signal: 
     return path;
   });
   const materials = references.map(({ role, description }) => ({ role, description }));
-  if (input.kind === "script") {
+  if (input.kind === "script" || input.kind === "text") {
     if (model.imageApiKind || model.segmentationProtocol || model.videoProtocol) throw new Error("请选用推理模型");
     const reasoning = buildReasoningModel({
       providerId: provider.id, modelId: model.id, baseUrl: provider.baseUrl, protocol: provider.reasoningProtocol,
@@ -42,6 +42,13 @@ export async function executeCanvas(ctx: WorkerContext, job: JobRecord, signal: 
       throw new Error("当前剧本模型仅支持文字，请为每份素材补充描述或切换视觉模型");
     }
     await begin();
+    if (input.kind === "text") {
+      const result = await writeCanvasText(reasoning, ctx.secrets.decrypt(provider.encryptedApiKey), {
+        prompt: input.prompt, plan: input.plan, materials, prohibited: project.prohibitedClaims,
+        product: project.name, facts: project.verifiedFacts,
+      }, images);
+      return save(Buffer.from(JSON.stringify(result)));
+    }
     const script = await writeCanvasScript(reasoning, ctx.secrets.decrypt(provider.encryptedApiKey), {
       prompt: input.prompt, platform: input.platform, ratio: input.ratio, duration: input.duration,
       product: project.name, description: project.productDescription, facts: project.verifiedFacts,
@@ -66,15 +73,18 @@ export async function executeCanvas(ctx: WorkerContext, job: JobRecord, signal: 
     };
     await begin();
     const result = await generator.generate(model.imageApiKind === "gemini"
-      ? { ...common, imageAspectRatio: input.ratio, imageResolution: "1K" }
-      : { ...common, ...openAiImageRequestParams(model.id, "1K", input.ratio, "1024x1024") });
+      ? { ...common, imageAspectRatio: input.ratio, imageResolution: input.imageResolution ?? "1K" }
+      : { ...common, ...openAiImageRequestParams(model.id, input.imageResolution ?? "1K", input.ratio, "1024x1024") });
     return save(await sharp(result.image).png().toBuffer());
   }
 
   const reference = images[0]?.data;
-  if (model.videoProtocol !== "ark" || !reference) throw new Error("请配置方舟视频模型并选择首帧");
+  if (model.videoProtocol !== "ark") throw new Error("请配置方舟视频模型");
   const endpoint = new URL(provider.baseUrl);
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+  const allowLocalHttpMock = process.env.ECOMGEN_ALLOW_LOCAL_VIDEO_MOCK === "1"
+    && endpoint.protocol === "http:"
+    && (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost");
+  if ((!allowLocalHttpMock && endpoint.protocol !== "https:") || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
     throw new Error("视频服务需要 HTTPS Base URL");
   }
   const url = endpoint.href.replace(/\/$/, "") + "/contents/generations/tasks";
@@ -93,23 +103,26 @@ export async function executeCanvas(ctx: WorkerContext, job: JobRecord, signal: 
     await begin();
     const task = await request(url, {
       model: model.id, duration: input.duration, ratio: input.ratio, generate_audio: false,
+      resolution: input.videoResolution,
       content: [
         { type: "text", text: input.prompt },
-        { type: "image_url", role: "first_frame", image_url: { url: "data:image/png;base64," + reference.toString("base64") } },
+        ...(reference ? [{ type: "image_url", role: "first_frame", image_url: { url: "data:image/png;base64," + reference.toString("base64") } }] : []),
       ],
     });
     if (!task.id) throw new Error("视频服务未返回任务编号，请核对供应商记录");
     taskId = task.id;
     await ctx.updateJob(job, { providerTaskId: taskId, progress: 25 });
   }
+  const pollIntervalMs = Math.max(50, Number(process.env.ECOMGEN_VIDEO_POLL_INTERVAL_MS ?? 5000));
   for (let attempt = 0; attempt < 180; attempt++) {
-    await wait(5000, undefined, { signal });
+    await wait(pollIntervalMs, undefined, { signal });
     ctx.throwIfCancelled(job);
     const result = await request(url + "/" + encodeURIComponent(taskId));
     if (result.status === "queued" || result.status === "running") continue;
     if (result.status !== "succeeded" || !result.content?.video_url) throw new Error("视频生成失败，请核对模型、时长和首帧要求");
     const media = new URL(result.content.video_url);
-    if (media.protocol !== "https:" || media.username || media.password ||
+    const allowedMediaProtocol = media.protocol === "https:" || (allowLocalHttpMock && media.origin === endpoint.origin);
+    if (!allowedMediaProtocol || media.username || media.password ||
       !(media.origin === endpoint.origin || /\.(volces\.com|volcengine\.com|byteimg\.com|volccdn\.com)$/.test(media.hostname))) {
       throw new Error("视频下载地址不属于受支持的服务域名");
     }

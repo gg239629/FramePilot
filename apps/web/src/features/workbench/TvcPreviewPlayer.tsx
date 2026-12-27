@@ -136,7 +136,7 @@ export function TvcPreviewPlayer({
   return (
     <div className={styles.colStack} style={{ gap: 10 }}>
       <div className={styles.playerStage}>
-        <div className={styles.playerFrame} data-ratio={state.brief.aspectRatio}>
+        <div className={styles.playerFrame} data-ratio={version.aspectRatio ?? state.brief.aspectRatio}>
           {currentEntry ? (
             <div className={styles.playerHudTop}>
               <span className={styles.hudTag}>

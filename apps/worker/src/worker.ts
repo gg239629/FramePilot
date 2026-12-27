@@ -7,6 +7,7 @@ import { VisionDerivativeCache } from "./vision-cache.js";
 import { createWorkerContext, JobCancelled, projectIdFor, startJobCancellation, type WorkerContext } from "./context.js";
 import { executePlan } from "./job-plan.js";
 import { executeCanvas } from "./job-canvas.js";
+import { executeCreativeOrchestrate, onCanvasJobSettled, reconcileCreativeRunsOnStartup } from "./job-creative.js";
 import { executeCopywriting } from "./job-copywrite.js";
 import { executeSuiteForge } from "./job-suite-forge.js";
 import { executeModelCast } from "./job-model-cast.js";
@@ -22,7 +23,8 @@ const masterKey = process.env.ECOMGEN_MASTER_KEY;
 if (!masterKey) throw new Error("ECOMGEN_MASTER_KEY must be a base64-encoded 32-byte key");
 const projectRoot = resolve(import.meta.dirname, "../../..");
 const dataDir = resolveDataDir(process.env.ECOMGEN_DATA_DIR, projectRoot);
-const repository = new EcomRepository(openDatabase(resolve(dataDir, "ecomgen.sqlite")));
+const database = openDatabase(resolve(dataDir, "ecomgen.sqlite"));
+const repository = new EcomRepository(database);
 const suiteCatalog = new SuiteCatalog({ dataDir, repository });
 await suiteCatalog.refresh();
 const storage = new LocalAssetStore(dataDir); await storage.initialize();
@@ -45,7 +47,8 @@ for (const recovered of repository.recoverInterruptedJobs()) await enqueue(recov
 await recoveryQueue.close();
 await recoveryRedis.quit();
 
-const ctx: WorkerContext = createWorkerContext({ repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue });
+const ctx: WorkerContext = createWorkerContext({ database, repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue });
+await reconcileCreativeRunsOnStartup(ctx);
 
 const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
   const job = repository.getJob(queueJob.data.jobId); if (!job) throw new Error(`Database job is missing: ${queueJob.data.jobId}`);
@@ -54,6 +57,7 @@ const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
   const cancellation = startJobCancellation(repository, job);
   try {
     if (queueJob.data.kind === "canvas") await executeCanvas(ctx, job, cancellation.signal);
+    else if (queueJob.data.kind === "creative_orchestrate") await executeCreativeOrchestrate(ctx, job);
     else if (queueJob.data.kind === "plan") await executePlan(ctx, job);
     else if (queueJob.data.kind === "copywrite") await executeCopywriting(ctx, job);
     else if (queueJob.data.kind === "generate") await executeGeneration(ctx, job, cancellation.signal);
@@ -80,13 +84,19 @@ const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
     if (current?.cancelRequested || current?.status === "CANCELLED") {
       await ctx.updateJob(job, { status: "CANCELLED", progress: current.progress, providerTaskId: null });
       settlePipelineStep(repository, job.id, "CANCELLED", null);
+      await onCanvasJobSettled(ctx, repository.getJob(job.id) ?? job, "CANCELLED");
     } else {
       await ctx.updateJob(job, { status: "SUCCEEDED", progress: 100, providerTaskId: null });
       // 推进必须发生在任务终态写入之后：即使推进失败，任务本身已成为"已成功"的真相，不能被改判。
       await advancePatternPipeline(ctx, job);
+      await onCanvasJobSettled(ctx, repository.getJob(job.id) ?? job, "SUCCEEDED");
     }
   } catch (error) {
-    if (error instanceof JobCancelled) { await ctx.updateJob(job, { status: "CANCELLED", cancelRequested: true, providerTaskId: null }); return; }
+    if (error instanceof JobCancelled) {
+      await ctx.updateJob(job, { status: "CANCELLED", cancelRequested: true, providerTaskId: null });
+      await onCanvasJobSettled(ctx, repository.getJob(job.id) ?? job, "CANCELLED");
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (job.type === "EDIT_PLAN" || job.type === "EDIT_GENERATE") {
       const turnId = typeof job.input.editTurnId === "string" ? job.input.editTurnId : "";
@@ -97,6 +107,7 @@ const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
     }
     await ctx.updateJob(job, { status: "FAILED", progress: 100, error: { message, providerStatus: error instanceof ProviderError ? error.status : undefined } });
     settlePipelineStep(repository, job.id, "FAILED", { message });
+    await onCanvasJobSettled(ctx, repository.getJob(job.id) ?? job, "FAILED", message);
     throw error;
   } finally {
     cancellation.dispose();

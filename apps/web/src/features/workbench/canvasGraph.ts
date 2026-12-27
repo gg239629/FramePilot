@@ -1,38 +1,25 @@
+import {
+  canConnectCanvasNodes,
+  canvasInputsFor,
+  isCanvasImageNode,
+  MAX_CANVAS_NODE_REFERENCES,
+} from "@ecomgen/contracts";
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
 import {
-  buildTapNowGraphForShots, createEmptyShot, type MaterialReference, type ProjectTvcState,
-  type TvcGraphNode, type TvcShot,
+  addNodeToTapNowCanvas, buildTapNowGraphForShots, createEmptyShot, type MaterialReference, type ProjectTvcState,
+  type TvcGraphNode, type TvcShot, type TvcNodeKind, type CanvasPoint,
 } from "./tvcStore";
 
 export function inputsFor(state: ProjectTvcState, id: string) {
-  const ids = new Set(state.graphEdges.filter((edge) => edge.toNodeId === id).map((edge) => edge.fromNodeId));
-  return state.graphNodes.filter((node) => ids.has(node.id));
+  return canvasInputsFor(state.graphNodes, state.graphEdges, id);
 }
 
 export function isImageNode(node: TvcGraphNode) {
-  return node.kind === "text2img" || node.kind === "material" || node.kind === "product" || node.kind === "cast";
+  return isCanvasImageNode(node);
 }
 
 export function canConnect(state: ProjectTvcState, from: TvcGraphNode, to: TvcGraphNode) {
-  if (from.kind === "output" || from.id === to.id) return false;
-  if (to.kind === "output") return from.kind === "img2vid" || from.kind === "audio";
-  if (to.kind === "audio") return from.kind === "prompt" || from.kind === "img2vid";
-  if (to.kind === "cast" || to.kind === "product" || from.kind === "audio") return false;
-  if (to.kind === "img2vid" && isImageNode(from)) {
-    if (inputsFor(state, to.id).some(isImageNode)) return false;
-    if (from.kind === "cast" || from.reference?.kind === "portrait" || from.reference?.kind === "face") return false;
-  }
-  // 反向遍历上游，拒绝形成循环的连线。
-  const pending = [from.id];
-  const seen = new Set<string>();
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (id === to.id) return false;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const input of inputsFor(state, id)) pending.push(input.id);
-  }
-  return true;
+  return canConnectCanvasNodes(state.graphNodes, state.graphEdges, from, to);
 }
 
 export function imageReference(state: ProjectTvcState, detail: ProjectDetail, node: TvcGraphNode): MaterialReference | undefined {
@@ -43,8 +30,16 @@ export function imageReference(state: ProjectTvcState, detail: ProjectDetail, no
     const asset = detail.assets.find((item) => item.mimeType.startsWith("image/"));
     return asset && { kind: "asset", id: asset.id, role, description };
   }
-  const version = state.versions.find((item) => item.id === state.activeVersionId);
-  const frame = version?.shots.find((shot) => shot.id === node.shotId)?.frame;
+  let frame: TvcShot["frame"] | undefined;
+  if (node.shotId) {
+    for (const version of state.versions) {
+      const found = version.shots.find((shot) => shot.id === node.shotId);
+      if (found) {
+        frame = found.frame;
+        break;
+      }
+    }
+  }
   if (!frame?.sourceId) return;
   if (frame.sourceKind === "CANVAS") return { kind: "canvas", id: frame.sourceId, role, description: frame.prompt.slice(0, 2000) };
   if (frame.sourceKind === "OUTPUT") return { kind: "output", id: frame.sourceId, role, description };
@@ -75,40 +70,135 @@ export function nodeInputs(state: ProjectTvcState, detail: ProjectDetail, node: 
           texts.push(part?.visual ?? input.prompt);
         }
       }
-      if (node.kind !== "img2vid") inputsFor(state, input.id).forEach((parent) => collect(parent, false));
+      if (!node.free && node.kind !== "img2vid") inputsFor(state, input.id).forEach((parent) => collect(parent, false));
     } else if (input.kind === "img2vid" && direct) {
       texts.push(input.prompt);
     }
   }
   upstream.forEach((input) => collect(input, true));
-  if (references.size > 6) throw new Error("单个节点最多使用 6 张参考图，请减少上游素材");
-  const prompt = [node.kind === "text2img" ? shot?.frame.prompt : node.prompt, ...texts].filter(Boolean).join("\n");
+  if (references.size > MAX_CANVAS_NODE_REFERENCES) throw new Error(`单个节点最多使用 ${MAX_CANVAS_NODE_REFERENCES} 张参考图，请减少上游素材`);
+  const own = node.kind === "text2img" ? shot?.frame.prompt ?? node.prompt : node.prompt;
+  const prompt = node.kind === "prompt" && node.free
+    ? [...texts, node.instruction ? "改写要求：" + node.instruction : references.size ? "根据参考图写一段文字" : "请润色上文，保留原意"].filter(Boolean).join("\n")
+    : [own, ...texts].filter(Boolean).join("\n");
   return { prompt, references: references.size ? [...references.values()] : undefined };
 }
 
 export function expandScript(state: ProjectTvcState, detail: ProjectDetail, node: TvcGraphNode) {
   const script = node.script;
   if (!script) return state;
+  const branchId = node.branchId ?? `branch-${node.id}`;
   const version = state.versions.find((item) => item.id === state.activeVersionId)!;
   const shots = script.shots.map((part, index) => {
     const shot = createEmptyShot(version.shots.length + index, state, detail);
     return {
-      ...shot, durationSec: part.seconds, visualDesc: part.visual, dialogue: part.dialogue,
+      ...shot,
+      id: part.shotId || shot.id,
+      revision: 1,
+      durationSec: part.seconds, visualDesc: part.visual, dialogue: part.dialogue,
       motionPrompt: part.motion, frame: { ...shot.frame, prompt: part.visual },
     };
   });
   const graph = buildTapNowGraphForShots(shots, state.brief, detail, false);
   const root = graph.graphNodes[0]!;
-  const bottom = state.graphNodes.reduce((max, item) => item.x > node.x ? Math.max(max, item.y + 220) : max, 0);
+  const bottom = state.graphNodes.reduce((max, item) => item.x > node.x ? Math.max(max, item.y + rowGap) : max, node.y);
   const graphNodes = graph.graphNodes.slice(1).map((item) => ({
-    ...item, x: item.x + node.x - root.x - 250, y: item.y + bottom,
+    ...item, branchId, x: item.x + node.x - root.x - columnGap, y: item.y + bottom - 76,
     title: item.shotId ? item.title.replace(/^镜头 (\d+)/, (_, index) => "镜头 " + (Number(index) + version.shots.length)) : item.title,
   }));
   const graphEdges = graph.graphEdges.map((edge) => edge.fromNodeId === root.id
     ? { ...edge, fromNodeId: node.id } : edge);
   return {
-    ...state, graphNodes: [...state.graphNodes, ...graphNodes], graphEdges: [...state.graphEdges, ...graphEdges],
+    ...state,
+    graphNodes: [
+      ...state.graphNodes.map((item) => item.id === node.id ? { ...item, branchId } : item),
+      ...graphNodes,
+    ],
+    graphEdges: [...state.graphEdges, ...graphEdges],
     lastExportedAt: undefined,
     versions: state.versions.map((item) => item.id === version.id ? { ...item, shots: [...item.shots, ...shots] } : item),
   };
+}
+
+export const canvasKinds = ["prompt", "text2img", "img2vid", "audio"] as const;
+export const nodeWidth = 360;
+export const nodeHeight = 250;
+export const columnGap = 440;
+export const rowGap = 320;
+
+/** 自由创作沿用镜头绑定，但由用户提供内容，引用只存连线。 */
+export function createFreeNode(
+  state: ProjectTvcState, detail: ProjectDetail, kind: TvcNodeKind, position: CanvasPoint,
+  source?: TvcGraphNode, prompt = "", durationSec = 5,
+) {
+  const { nextState, createdNode } = addNodeToTapNowCanvas(state, detail, kind, position, source?.id);
+  const isText = kind === "prompt";
+  const title = isText ? "文字 " + (state.graphNodes.filter((node) => node.kind === kind).length + 1)
+    : kind === "audio" ? "音频 " + (state.graphNodes.filter((node) => node.kind === kind).length + 1)
+    : createdNode.title;
+  const node: TvcGraphNode = {
+    ...createdNode, free: true, prompt, title,
+    branchId: createdNode.shotId ? source?.branchId ?? state.versions.find((v) => v.id === state.activeVersionId)?.branchId : createdNode.branchId,
+    model: kind === "audio" ? "" : createdNode.model,
+    durationSec: kind === "img2vid" ? durationSec : undefined,
+    aspectRatio: kind === "text2img" || kind === "img2vid" ? state.brief.aspectRatio : undefined,
+    imageResolution: kind === "text2img" ? "1K" : undefined,
+    videoResolution: kind === "img2vid" ? "720p" : undefined,
+    count: kind === "text2img" ? 1 : undefined,
+  };
+  const versions = nextState.versions.map((version) => ({
+    ...version,
+    shots: version.shots.map((shot) => {
+      if (shot.id !== node.shotId) return shot;
+      return kind === "text2img"
+        ? { ...shot, visualDesc: prompt, frame: { ...shot.frame, prompt } }
+        : { ...shot, motionPrompt: prompt, durationSec };
+    }),
+  }));
+  return { node, state: { ...nextState, versions, graphNodes: [...state.graphNodes, node] } };
+}
+
+/** 依据最长依赖路径分列，保留同列分支的顺序。 */
+export function arrangeNodes(state: ProjectTvcState, start: CanvasPoint, ids?: Set<string>) {
+  const columns = new Map<string, number>();
+  const rows = new Map<number, number>();
+  const visited = new Set<string>();
+  function depth(id: string): number {
+    if (columns.has(id)) return columns.get(id)!;
+    if (visited.has(id)) return 0;
+    visited.add(id);
+    const parents = inputsFor(state, id).filter((input) => !ids || ids.has(input.id));
+    const value = parents.length ? 1 + Math.max(...parents.map((parent) => depth(parent.id))) : 0;
+    columns.set(id, value);
+    return value;
+  }
+  return state.graphNodes.map((node) => {
+    if (ids && !ids.has(node.id)) return node;
+    const column = depth(node.id);
+    const row = rows.get(column) ?? 0;
+    rows.set(column, row + 1);
+    return { ...node, x: start.x + column * columnGap, y: start.y + row * rowGap };
+  });
+}
+
+export function appendPlan(
+  state: ProjectTvcState, detail: ProjectDetail,
+  nodes: NonNullable<import("../../api/schema").components["schemas"]["CanvasText"]["nodes"]>,
+) {
+  let next = state;
+  const created: TvcGraphNode[] = [];
+  for (const item of nodes) {
+    const sources = item.inputs.map((index) => created[index]!);
+    const first = sources.find(isImageNode) ?? sources[0];
+    const result = createFreeNode(next, detail, item.kind, { x: 0, y: 0 }, first, item.prompt, item.durationSec);
+    created.push(result.node);
+    next = result.state;
+    for (const source of sources) {
+      if (source === first) continue;
+      next.graphEdges.push({ id: crypto.randomUUID(), fromNodeId: source.id, toNodeId: result.node.id });
+    }
+  }
+  const y = state.graphNodes.reduce((max, node) => Math.max(max, node.y + rowGap), 80);
+  const ids = new Set(created.map((node) => node.id));
+  return { ...next, graphNodes: arrangeNodes(next, { x: 100, y }, ids) };
 }

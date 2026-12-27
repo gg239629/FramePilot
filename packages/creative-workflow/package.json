@@ -1,0 +1,20 @@
+{
+  "name": "@ecomgen/creative-workflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ecomgen/agent": "workspace:*",
+    "@ecomgen/contracts": "workspace:*",
+    "@ecomgen/core": "workspace:*",
+    "@ecomgen/jobs": "workspace:*",
+    "@ecomgen/providers": "workspace:*",
+    "@langchain/langgraph": "^1.8.2"
+  }
+}

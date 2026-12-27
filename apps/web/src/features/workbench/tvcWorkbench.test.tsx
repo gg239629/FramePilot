@@ -89,7 +89,19 @@ function renderTvcWorkbench(query = "?mode=kv&view=setup") {
 }
 
 describe("工作台 · 视频画布与自由节点流", () => {
-  it("切入 TVC 模式默认打开空白画布且隐藏左侧配置栏，支持一键用模板生成节点流并传递生成的分镜", async () => {
+  it("在当前项目内进入广告投放并返回画布，保留项目素材", async () => {
+    const user = userEvent.setup();
+    renderTvcWorkbench("?mode=tvc&view=canvas");
+    await user.click(await screen.findByRole("link", { name: "当前项目广告投放" }));
+    await user.click(await screen.findByRole("button", { name: "新建计划" }));
+    await user.click(await screen.findByRole("button", { name: "投放计划" }));
+    expect(await screen.findByRole("checkbox", { name: "成图 1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    await user.click(screen.getByRole("button", { name: /专业画布/ }));
+    expect(await screen.findByLabelText("视频生成节点画布")).toBeInTheDocument();
+  });
+
+  it("切入 TVC 模式默认打开广告策划并支持一键切入专业画布，在空白画布用模板生成节点流并传递分镜", async () => {
     const user = userEvent.setup();
     const requests = renderTvcWorkbench("?mode=kv&view=setup");
 
@@ -98,10 +110,15 @@ describe("工作台 · 视频画布与自由节点流", () => {
 
     await user.click(screen.getByRole("button", { name: "视频生成" }));
 
-    const canvas = await screen.findByLabelText("视频生成节点画布");
-    expect(canvas).toBeInTheDocument();
+    // 默认进入第 1 步「广告策划」且隐藏电商套图左侧配置栏
+    expect(await screen.findByLabelText("广告策划工作台")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "收起配置面板" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
+
+    // 从顶栏一键切入「专业画布」
+    await user.click(screen.getByRole("button", { name: /专业画布/ }));
+    const canvas = await screen.findByLabelText("视频生成节点画布");
+    expect(canvas).toBeInTheDocument();
 
     // 新建项目默认是完全空白的节点画布
     expect(screen.getByRole("heading", { name: "空白创作画布" })).toBeInTheDocument();
@@ -111,6 +128,7 @@ describe("工作台 · 视频画布与自由节点流", () => {
     // 点击模板一键搭建整条 TVC 节点流
     await user.click(screen.getByLabelText("导演模型"));
     await user.click(await screen.findByTitle("OpenAI 官方 / script-test"));
+    await user.click(screen.getByRole("button", { name: "模板" }));
     await user.click(screen.getByRole("button", { name: /轻喜剧反转 · 30s/ }));
     expect(await screen.findByText("镜头 1 · 文生图")).toBeInTheDocument();
     expect(screen.getByText("镜头 1 · 图生视频")).toBeInTheDocument();
@@ -120,7 +138,7 @@ describe("工作台 · 视频画布与自由节点流", () => {
     await user.click(screen.getByLabelText("镜头 1 · 文生图 文生图模型"));
     await user.click(await screen.findByTitle("OpenAI 官方 / image-test"));
     await user.click(screen.getByLabelText("运行镜头 1 · 文生图"));
-    await waitFor(() => expect(screen.getByLabelText("运行镜头 1 · 文生图")).toBeEnabled());
+    await screen.findByRole("img", { name: "镜头 1 · 文生图" });
     await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
     await waitFor(() => expect(requests).toMatchObject([
       { kind: "script", modelId: "script-test" },
@@ -129,35 +147,68 @@ describe("工作台 · 视频画布与自由节点流", () => {
     ]));
   });
 
-  it("素材可连接多个分支，生成剧本不覆盖画布，展开分镜后生图继承上游素材", async () => {
+  it("文字改写、图片批量选片与视频首帧使用最新直接引用，断线后支持文生视频", async () => {
     const user = userEvent.setup();
     const requests = renderTvcWorkbench("?mode=tvc&view=canvas");
-    await user.click(await screen.findByRole("button", { name: /人物形象/ }));
-    await user.click(screen.getByLabelText("运行人物形象"));
-    await waitFor(() => expect(screen.getByLabelText("运行人物形象")).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: "+ 接剧本" }));
-    await user.click(screen.getByLabelText("快捷添加提示词"));
-    await user.click(screen.getByLabelText("从人物形象拖出连线"));
-    await user.click(screen.getByLabelText("连接到提示词 #2"));
-    expect(screen.getByText("3 节点 · 2 连线")).toBeInTheDocument();
-    await user.click(screen.getByLabelText("运行剧本 / 提示词"));
-    await screen.findByRole("button", { name: "展开分镜" });
-    expect(screen.getByText("3 节点 · 2 连线")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "展开分镜" }));
+    server.use(
+      http.get(`${BASE}/canvas-jobs/:jobId/text`, () => HttpResponse.json({ text: "雨后街道" })),
+      http.post(`${BASE}/projects/:projectId/canvas-jobs`, async ({ request }) => {
+        const body = await request.json() as { kind: string };
+        requests.push(body);
+        return HttpResponse.json({ ...PLAN_JOB_FIXTURE, type: "CANVAS", id: body.kind + "-" + requests.length, status: "SUCCEEDED" });
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "文字" }));
+    await user.type(screen.getByLabelText("文字 1内容"), "雨天");
+    await user.click(screen.getByLabelText("从文字 1拖出连线"));
+    await user.click(screen.getByRole("menuitem", { name: "文字生成" }));
+    await user.type(screen.getByLabelText("改写要求"), "改成场景描述");
+    await user.click(screen.getByLabelText("运行文字 2"));
+    await screen.findByDisplayValue("雨后街道");
+    await user.click(screen.getByLabelText("从文字 2拖出连线"));
+    await user.click(screen.getByRole("menuitem", { name: "图片生成" }));
+    await user.selectOptions(screen.getByLabelText("生成张数"), "2");
     await user.click(screen.getByLabelText("运行镜头 1 · 文生图"));
-    await waitFor(() => expect(screen.getByLabelText("运行镜头 1 · 文生图")).toBeEnabled());
-    const reference = { kind: "canvas", id: "image-job", role: "actor" };
+    await user.click(await screen.findByLabelText("选择第2张"));
+    await user.click(screen.getByLabelText("从镜头 1 · 文生图拖出连线"));
+    await user.click(screen.getByRole("menuitem", { name: "视频生成" }));
+    await user.type(screen.getByLabelText("镜头 1 · 图生视频内容"), "推镜");
+    await user.selectOptions(screen.getByLabelText("视频时长"), "8");
+    await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
+    await screen.findByText("编辑提示词", { selector: "video + button" });
+    await user.click(screen.getByText("编辑提示词", { selector: "video + button" }));
+    await user.click(screen.getAllByLabelText("断开连线").at(-1)!);
+    await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
+    await waitFor(() => expect(requests).toHaveLength(5));
     expect(requests).toMatchObject([
-      { kind: "image" },
-      { kind: "script", references: [reference] },
-      { kind: "image", prompt: "雨后街道", references: [reference] },
+      { kind: "text", prompt: "雨天\n改写要求：改成场景描述" },
+      { kind: "image", prompt: "雨后街道" },
+      { kind: "image", prompt: "雨后街道" },
+      { kind: "video", duration: 8, prompt: "推镜", source: { kind: "canvas", id: "image-3" } },
+      { kind: "video", prompt: "推镜" },
     ]);
-    await user.click(screen.getByText("提示词 #2"));
-    await user.click(screen.getByLabelText("断开连线"));
-    await user.click(screen.getByLabelText("运行提示词 #2"));
-    await waitFor(() => expect(requests).toHaveLength(4));
-    expect(requests[3]).not.toHaveProperty("references");
-    expect(screen.getByLabelText("运行镜头 1 · 文生图")).toBeInTheDocument();
+    expect(requests[4]).not.toHaveProperty("source");
+  }, 20000);
+
+  it("Agent 仅追加节点和连线，保留画布原文", async () => {
+    const user = userEvent.setup();
+    const requests = renderTvcWorkbench("?mode=tvc&view=canvas");
+    server.use(http.get(`${BASE}/canvas-jobs/:jobId/text`, () => HttpResponse.json({
+      text: "短片", nodes: [
+        { kind: "prompt", prompt: "山谷", inputs: [] },
+        { kind: "text2img", prompt: "清晨", inputs: [0] },
+        { kind: "img2vid", prompt: "升起", inputs: [1], durationSec: 6 },
+        { kind: "audio", prompt: "", inputs: [0] },
+      ],
+    })));
+    await user.click(await screen.findByRole("button", { name: "文字" }));
+    await user.type(screen.getByLabelText("文字 1内容"), "原文");
+    await user.type(screen.getByLabelText("Agent 需求"), "做一条山谷短片");
+    await user.click(screen.getByLabelText("Agent 编排"));
+    await screen.findByText("5 节点 · 3 连线");
+    expect(screen.getByDisplayValue("原文")).toBeInTheDocument();
+    expect(screen.getByLabelText("视频时长")).toHaveValue("6");
+    expect(requests).toMatchObject([{ kind: "text", plan: true }]);
   });
 
   it("在空白画布上可自由新增文生图/图生视频节点、拖拽移动、切换模型并快捷接链", async () => {
@@ -169,7 +220,7 @@ describe("工作台 · 视频画布与自由节点流", () => {
 
     // 1. 从左侧新增节点菜单添加「文生图节点」
     await user.click(screen.getByRole("button", { name: "新增节点" }));
-    await user.click(screen.getByRole("menuitem", { name: /文生图节点/ }));
+    await user.click(screen.getByRole("menuitem", { name: "图片" }));
     expect(await screen.findByRole("heading", { name: "镜头 1 · 文生图" })).toBeInTheDocument();
 
     // 2. 自由拖拽该节点改变画布坐标
@@ -188,21 +239,23 @@ describe("工作台 · 视频画布与自由节点流", () => {
     });
 
     // 3. 切换该节点的文生图模型
-    await user.click(screen.getByLabelText("检视器文生图模型"));
+    await user.click(screen.getByLabelText("镜头 1 · 文生图 文生图模型"));
     const seedreamOpts = await screen.findAllByTitle("OpenAI 官方 / image-test");
     await user.click(seedreamOpts[seedreamOpts.length - 1]!);
 
     // 4. 点击节点底部「+ 接图生视频」派生并自动连线图生视频节点，并切换其模型
-    await user.click(screen.getByRole("button", { name: "+ 接图生视频" }));
+    await user.click(screen.getByLabelText("从镜头 1 · 文生图拖出连线"));
+    await user.click(screen.getByRole("menuitem", { name: "视频生成" }));
     expect(await screen.findByRole("heading", { name: "镜头 1 · 图生视频" })).toBeInTheDocument();
     expect(screen.getByText("2 节点 · 1 连线")).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText("检视器图生视频模型"));
+    await user.click(screen.getByLabelText("镜头 1 · 图生视频 图生视频模型"));
     const wanOpts = await screen.findAllByTitle("OpenAI 官方 / video-test");
     await user.click(wanOpts[wanOpts.length - 1]!);
 
     // 5. 清空画布可一键回到纯空白状态
     await user.click(screen.getByRole("button", { name: "清空画布" }));
+    await user.click(screen.getByRole("button", { name: "确认清空" }));
     expect(await screen.findByRole("heading", { name: "空白创作画布" })).toBeInTheDocument();
     expect(screen.getByText("0 节点 · 0 连线")).toBeInTheDocument();
   });

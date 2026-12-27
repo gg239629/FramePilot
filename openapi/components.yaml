@@ -139,6 +139,28 @@ components:
       schema:
         type: string
         format: uuid
+    CreativeRunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KnowledgeDocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ShotId:
+      name: shotId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     Cursor:
       name: cursor
       in: query

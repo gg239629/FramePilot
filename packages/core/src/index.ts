@@ -1,3 +1,5 @@
+export * from "./canvas-submit.js";
+export * from "./knowledge-verify.js";
 export * from "./database.js";
 export * from "./dataDir.js";
 export * from "./events.js";

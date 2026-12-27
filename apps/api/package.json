@@ -12,6 +12,7 @@
   "dependencies": {
     "@ecomgen/contracts": "workspace:*",
     "@ecomgen/core": "workspace:*",
+    "@ecomgen/creative-workflow": "workspace:*",
     "@ecomgen/ecom-skill": "workspace:*",
     "@ecomgen/ecom-suite": "workspace:*",
     "@ecomgen/jobs": "workspace:*",

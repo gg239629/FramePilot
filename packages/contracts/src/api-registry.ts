@@ -28,7 +28,18 @@ import {
   CreateDraftBatchInput, DraftJobRef, CreateDraftBatchResponse, RetryDraftBatchResponse,
   FinalizeDraftCandidateInput, FinalizeDraftCandidateResponse,
 } from "./pattern-draft-schemas.js";
-import { EventEnvelope, ModelCapabilities, ModelDefinition } from "./legacy-schemas.js";
+import {
+  CreativeRunStatus, CreativeStepName, CreativeStepStatus, CreativeEnqueueState,
+  KnowledgeCategory, KnowledgeDocumentStatus, ReviewVerdict, ReviewStage, ShotChangeKind,
+  ScriptClaim, ScriptValidationIssue, CreativeSnapshotNode, CreativeSnapshotEdge, CreativeSnapshotShot,
+  CreativeModelSelection, CreativeSnapshot, CreateCreativeRunInput, ConfirmCreativeRunInput,
+  RepairCreativeRunInput, PatchCreativeRunShotInput, CreativeStep, CreativeBudgetEntry,
+  CreativeBudgetSummary, CreativeReviewIssue, VisualReviewModelOutput, CreativeReview, ContextBudgetAudit,
+  CreativeRun, CreativeRunList, KnowledgeDocumentChunk, KnowledgeDocument, KnowledgeDocumentList,
+  CreateKnowledgeDocumentInput, UpdateKnowledgeDocumentInput, KnowledgeSearchInput,
+  KnowledgeEvidenceHit, KnowledgeSearchResult,
+} from "./creative-schemas.js";
+import { EventEnvelope, ModelCapabilities, ModelDefinition, ModelPricing } from "./legacy-schemas.js";
 
 /** All schemas emitted into OpenAPI components.schemas. */
 export const API_SCHEMA_REGISTRY = {
@@ -36,9 +47,18 @@ export const API_SCHEMA_REGISTRY = {
   PlanningMode, CopywritingTarget, JobType, JobStatus, ReasoningProtocolProfile, SearchSourceKind,
   EcomSuiteOrigin,
   EditOperation, EditExecutionMode, CompositePolicy, ReferenceSource, ReferencePurpose, EditTurnStatus, EditSessionStatus,
-  ErrorCode, EventEnvelope, ModelCapabilities, ModelDefinition,
+  ErrorCode, EventEnvelope, ModelPricing, ModelCapabilities, ModelDefinition,
   ...api,
   ...requests,
+  CreativeRunStatus, CreativeStepName, CreativeStepStatus, CreativeEnqueueState,
+  KnowledgeCategory, KnowledgeDocumentStatus, ReviewVerdict, ReviewStage, ShotChangeKind,
+  ScriptClaim, ScriptValidationIssue, CreativeSnapshotNode, CreativeSnapshotEdge, CreativeSnapshotShot,
+  CreativeModelSelection, CreativeSnapshot, CreateCreativeRunInput, ConfirmCreativeRunInput,
+  RepairCreativeRunInput, PatchCreativeRunShotInput, CreativeStep, CreativeBudgetEntry,
+  CreativeBudgetSummary, CreativeReviewIssue, VisualReviewModelOutput, CreativeReview, ContextBudgetAudit,
+  CreativeRun, CreativeRunList, KnowledgeDocumentChunk, KnowledgeDocument, KnowledgeDocumentList,
+  CreateKnowledgeDocumentInput, UpdateKnowledgeDocumentInput, KnowledgeSearchInput,
+  KnowledgeEvidenceHit, KnowledgeSearchResult,
   ModelSpec, ModelGender, ModelAge, ModelHeritage, ModelStature, ModelBuild, ModelPortrait, EcomModel, ModelList, ModelPortraitList, CreateModelInput, UpdateModelInput, CreateModelCastJobInput,
   PatternSource, PodPrintCategory, PodPrintLayout, PodRepeatLayout, PodPrintSpec, PodPrintSpecList, Pattern, PatternList, UpdatePatternInput,
   PrintPackFile, PrintPackStatus, PrintPack, PrintPackList, CreatePrintPackJobResponse, ListingPlatform, ListingCopy, PatternListingResult,

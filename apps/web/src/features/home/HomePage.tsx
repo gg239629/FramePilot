@@ -15,8 +15,7 @@ import { saveWorkbenchMode } from "../workbench/tvcStore";
 import styles from "./HomePage.module.css";
 
 const tools = [
-  { label: "素材分析", description: "拆解画面、卖点与口播", path: "/ads/analysis" },
-  { label: "投放推荐", description: "对比平台表现与测试预算", path: "/ads/recommendation" },
+  { label: "广告投放", description: "管理投放计划，复盘素材表现", path: "/ads/recommendation" },
   { label: "套图工坊", description: "从参考图提炼创意模板", path: "/suite-forge" },
 ];
 

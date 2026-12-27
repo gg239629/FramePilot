@@ -18,7 +18,7 @@
 }
 
 .projectBar[data-tvc="true"] {
-  grid-template-columns: minmax(0, 1fr) auto minmax(320px, 460px) minmax(100px, 1fr);
+  grid-template-columns: minmax(84px, 1fr) auto minmax(300px, 390px) auto;
 }
 
 .modeSwitch {
@@ -70,6 +70,53 @@
   color: var(--accent);
 }
 
+.adActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.adActions .videoLink[aria-current="page"] { color: var(--accent); }
+
+.toolbarBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.toolbarBtn:hover {
+  border-color: var(--line-2);
+  color: var(--text-1);
+}
+
+.toolbarBtn[data-active="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-subtle);
+  color: var(--accent-hover);
+}
+
+.toolbarBtn[data-attention="true"] {
+  border-color: color-mix(in srgb, var(--warning) 55%, transparent);
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-2));
+  color: var(--warning);
+}
+.deliveryWorkspace {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 10px clamp(0px, 2vw, 32px) 22px;
+}
+
 .quickStepLink {
   display: inline-flex;
   align-items: center;
@@ -89,7 +136,7 @@
   color: var(--accent-hover);
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .projectBar {
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     padding-inline: 12px;
@@ -105,6 +152,11 @@
     grid-row: 2;
     grid-column: 1 / -1;
   }
+}
+
+@media (max-width: 700px) {
+  .projectBar, .projectBar[data-tvc="true"] { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .adActions { grid-column: 1 / -1; grid-row: 3; }
 }
 
 .brandLink,
@@ -181,6 +233,22 @@
   min-height: 0;
   padding: 16px;
 }
+
+.deliveryReview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-m);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.deliveryReview span { color: var(--text-2); flex: 1 1 280px; }
+.deliveryReview a { color: var(--accent-hover); }
 
 .setupPreview {
   max-width: 980px;

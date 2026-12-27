@@ -15,6 +15,8 @@ import { registerEditSessionRoutes } from "./routes/editSessions.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { registerCanvasRoutes } from "./routes/canvas.js";
+import { registerCreativeRunRoutes } from "./routes/creativeRuns.js";
+import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerMetaRoutes } from "./routes/meta.js";
 import { registerModelRoutes } from "./routes/models.js";
 import { registerOutputRoutes } from "./routes/outputs.js";
@@ -141,6 +143,8 @@ export async function buildApi(options: ApiOptions): Promise<FastifyInstance> {
   registerEditSessionRoutes(app, ctx);
   registerJobRoutes(app, ctx);
   registerCanvasRoutes(app, ctx);
+  registerCreativeRunRoutes(app, ctx);
+  registerKnowledgeRoutes(app, ctx);
   registerOutputRoutes(app, ctx);
   registerFileRoutes(app, ctx);
   await registerWebStatic(app);

@@ -127,7 +127,14 @@ if (check) {
   const temp = mkdtempSync(join(tmpdir(), "ecomgen-contract-")).replaceAll("\\", "/");
   try {
     const generated = join(temp, "schema.d.ts");
-    const result = spawnSync("pnpm", ["--filter", "@ecomgen/web", "exec", "openapi-typescript", "../../openapi.yaml", "-o", generated], { cwd: root, stdio: "inherit", shell: true });
+    const localBin = join(root, "apps/web/node_modules/.bin", process.platform === "win32" ? "openapi-typescript.cmd" : "openapi-typescript");
+    const pnpmArgs = ["--filter", "@ecomgen/web", "exec", "openapi-typescript", "../../openapi.yaml", "-o", generated];
+    const execPath = process.env.npm_execpath;
+    const result = existsSync(localBin)
+      ? spawnSync(localBin, ["openapi.yaml", "-o", generated], { cwd: root, stdio: "inherit", shell: process.platform === "win32" })
+      : execPath && /\.(?:c?js|mjs)$/.test(execPath)
+        ? spawnSync(process.execPath, [execPath, ...pnpmArgs], { cwd: root, stdio: "inherit" })
+        : spawnSync("pnpm", pnpmArgs, { cwd: root, stdio: "inherit", shell: true });
     if (result.status !== 0) process.exitCode = result.status ?? 1;
     else if (readFileSync(generated, "utf8") !== readFileSync(join(root, "apps/web/src/api/schema.d.ts"), "utf8")) {
       console.error("Generated Web API types are stale: apps/web/src/api/schema.d.ts");

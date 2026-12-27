@@ -17,7 +17,7 @@ export type TestProviderResult =
 export interface TestProviderVariables {
   providerId: string;
   modelId: string;
-  kind: "reasoning" | "image" | "segmentation";
+  kind: "reasoning" | "image" | "segmentation" | "embedding" | "visual_review";
 }
 
 export function useProviders() {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -70,6 +70,18 @@ try {
     if (request.url === "/v1/chat/completions") {
       const requestBody = JSON.parse(body.toString("utf8"));
       const requestText = body.toString("utf8");
+      if (requestText.includes("canvas_text")) {
+        const result = requestText.includes("编排创作节点")
+          ? { text: "通勤广告", nodes: [
+            { kind: "prompt", prompt: "通勤时光", inputs: [], durationSec: 5 },
+            { kind: "text2img", prompt: "绿杯", inputs: [0], durationSec: 5 },
+          ] }
+          : { text: "随行的绿杯" };
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        const chunk = { id: "canvas-text", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: JSON.stringify(result) }, finish_reason: "stop" }] };
+        response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
+        return;
+      }
       if (requestText.includes("Existing final prompt:")) {
         response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
         response.write(`data: ${JSON.stringify({ id: "mock-revision", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: JSON.stringify({ prompt: plan.items[0].promptInstruction + " Revision applied: initial." }) }, finish_reason: null }] })}\n\n`);
@@ -321,6 +333,18 @@ try {
   assert.deepEqual(project.platformTargets, ["AMAZON"]);
   assert.equal(project.targetMarket, "UNITED_STATES");
   assert.equal(project.copyLanguage, "en-US");
+  for (const plan of [false, true]) {
+    const input = {
+      kind: "text", plan, prompt: "通勤广告", platform: "抖音", ratio: "9:16", duration: 15,
+      providerId: provider.id, modelId: "mock-reasoner", runId: randomUUID(),
+    };
+    const job = await requestJson(`${base}/projects/${project.id}/canvas-jobs`, "POST", input);
+    const completed = await waitJob(base, job.id);
+    assert.equal(completed.status, "SUCCEEDED", JSON.stringify(completed.error));
+    const result = await requestJson(`${base}/canvas-jobs/${job.id}/text`, "GET");
+    if (plan) assert.deepEqual(result.nodes[1].inputs, [0]);
+    else assert.equal(result.text, "随行的绿杯");
+  }
   const missingProductCopywriting = await fetch(`${base}/projects/${project.id}/copywriting-jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: "PRODUCT_DESCRIPTION", regenerationKey: "missing-product" }) });
   assert.equal(missingProductCopywriting.status, 400);
   const form = new FormData();

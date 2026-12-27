@@ -887,7 +887,255 @@ function migrate(database: SqliteDatabase): void {
   database.exec("CREATE INDEX IF NOT EXISTS idx_outputs_hash ON outputs(hash)");
   // 每个模特至多一张选定定妆照：先清后设的切换写法在事务内满足该唯一约束。
   database.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_model_portraits_selected ON model_portraits(model_id) WHERE selected = 1");
+  migrateCreativeAndKnowledgeTables(database);
   backfillModelSpecDimensions(database);
+}
+
+/**
+ * FramePilot 创作运行持久化（P0）、广告知识库 FTS5 + 向量索引（P1）及分支上下文审计表（P2）。
+ */
+function migrateCreativeAndKnowledgeTables(database: SqliteDatabase): void {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS creative_runs (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL UNIQUE,
+      snapshot_revision INTEGER NOT NULL DEFAULT 1,
+      snapshot_json TEXT NOT NULL,
+      state_json TEXT NOT NULL,
+      status TEXT NOT NULL,
+      pause_reason TEXT,
+      pending_action_json TEXT,
+      budget_cap_cents INTEGER,
+      budget_currency TEXT NOT NULL DEFAULT 'CNY',
+      budget_pricing_known INTEGER NOT NULL DEFAULT 0,
+      request_fingerprint TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_runs_project_branch ON creative_runs(project_id, version_id, branch_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_creative_runs_fingerprint ON creative_runs(project_id, request_fingerprint);
+    CREATE INDEX IF NOT EXISTS idx_creative_runs_status ON creative_runs(status, updated_at);
+
+    CREATE TABLE IF NOT EXISTS creative_run_snapshots (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(run_id, revision),
+      FOREIGN KEY (run_id) REFERENCES creative_runs(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS creative_steps (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      shot_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      step TEXT NOT NULL,
+      attempt INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL,
+      job_id TEXT,
+      enqueue_state TEXT NOT NULL DEFAULT 'NOT_NEEDED',
+      idempotency_key TEXT,
+      input_summary_json TEXT,
+      output_json TEXT,
+      error_json TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(run_id, node_id, shot_id, revision, step, attempt),
+      FOREIGN KEY (run_id) REFERENCES creative_runs(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_steps_run ON creative_steps(run_id, created_at ASC);
+    CREATE INDEX IF NOT EXISTS idx_creative_steps_job ON creative_steps(job_id) WHERE job_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_creative_steps_outbox ON creative_steps(enqueue_state, status) WHERE enqueue_state='PENDING_ENQUEUE';
+
+    CREATE TABLE IF NOT EXISTS creative_checkpoints (
+      thread_id TEXT NOT NULL,
+      checkpoint_ns TEXT NOT NULL DEFAULT '',
+      checkpoint_id TEXT NOT NULL,
+      parent_checkpoint_id TEXT,
+      type TEXT,
+      checkpoint_json TEXT NOT NULL,
+      metadata_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS creative_checkpoint_writes (
+      thread_id TEXT NOT NULL,
+      checkpoint_ns TEXT NOT NULL DEFAULT '',
+      checkpoint_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      channel TEXT NOT NULL,
+      type TEXT,
+      value_json TEXT NOT NULL,
+      PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
+    );
+
+    CREATE TABLE IF NOT EXISTS creative_reviews (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      shot_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      stage TEXT NOT NULL,
+      verdict TEXT NOT NULL,
+      confidence REAL NOT NULL,
+      issues_json TEXT NOT NULL,
+      evidence_json TEXT NOT NULL,
+      suggested_fix_json TEXT,
+      sampled_timestamps_json TEXT NOT NULL DEFAULT '[]',
+      reviewer_model_id TEXT,
+      source_job_id TEXT,
+      asset_hash TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (run_id) REFERENCES creative_runs(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_reviews_run_shot ON creative_reviews(run_id, shot_id, revision);
+
+    CREATE TABLE IF NOT EXISTS creative_budget_ledger (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      step_id TEXT,
+      job_id TEXT,
+      entry_type TEXT NOT NULL,
+      status TEXT NOT NULL,
+      amount_cents INTEGER,
+      currency TEXT NOT NULL DEFAULT 'CNY',
+      provider_id TEXT,
+      model_id TEXT,
+      units_json TEXT,
+      idempotency_key TEXT UNIQUE,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (run_id) REFERENCES creative_runs(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_budget_run ON creative_budget_ledger(run_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS creative_idempotency_keys (
+      run_id TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      expected_revision INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (run_id, operation, idempotency_key),
+      FOREIGN KEY (run_id) REFERENCES creative_runs(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS creative_branch_history (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL,
+      run_id TEXT,
+      kind TEXT NOT NULL,
+      shot_id TEXT,
+      source_version INTEGER NOT NULL DEFAULT 1,
+      content_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_branch_history_scope ON creative_branch_history(project_id, version_id, branch_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS creative_context_audits (
+      id TEXT PRIMARY KEY,
+      run_id TEXT,
+      project_id TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL,
+      step TEXT NOT NULL,
+      shot_id TEXT,
+      context_version TEXT NOT NULL,
+      model_id TEXT NOT NULL,
+      input_budget INTEGER NOT NULL,
+      estimated_tokens INTEGER NOT NULL,
+      counting_method TEXT NOT NULL,
+      included_ids_json TEXT NOT NULL,
+      dropped_ids_json TEXT NOT NULL,
+      reason_json TEXT NOT NULL,
+      vision_tokens INTEGER NOT NULL DEFAULT 0,
+      image_count INTEGER NOT NULL DEFAULT 0,
+      text_only_downgraded INTEGER NOT NULL DEFAULT 0,
+      summary_version_hashes_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_creative_context_audits_run ON creative_context_audits(run_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS knowledge_documents (
+      id TEXT PRIMARY KEY,
+      project_id TEXT,
+      product_id TEXT,
+      brand_id TEXT,
+      platform TEXT,
+      category TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      source_title TEXT NOT NULL,
+      raw_text TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      priority INTEGER NOT NULL DEFAULT 0,
+      effective_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      index_status TEXT NOT NULL DEFAULT 'PENDING',
+      index_error TEXT,
+      supersedes_document_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_knowledge_docs_scope ON knowledge_documents(project_id, category, status, product_id);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_docs_hash ON knowledge_documents(project_id, content_hash, status);
+
+    CREATE TABLE IF NOT EXISTS knowledge_chunks (
+      id TEXT PRIMARY KEY,
+      document_id TEXT NOT NULL,
+      project_id TEXT,
+      product_id TEXT,
+      brand_id TEXT,
+      platform TEXT,
+      category TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      chunk_index INTEGER NOT NULL,
+      section_title TEXT,
+      start_offset INTEGER NOT NULL,
+      end_offset INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      tokenized_text TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (document_id) REFERENCES knowledge_documents(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_doc ON knowledge_chunks(document_id, chunk_index ASC);
+    CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_scope ON knowledge_chunks(project_id, status, category, product_id);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunks_fts USING fts5(
+      chunk_id UNINDEXED,
+      tokenized_text,
+      section_title,
+      tokenize='unicode61'
+    );
+
+    CREATE TABLE IF NOT EXISTS knowledge_embeddings (
+      chunk_id TEXT PRIMARY KEY,
+      embedding_model_id TEXT NOT NULL,
+      dimensions INTEGER NOT NULL,
+      index_version TEXT NOT NULL,
+      vector_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (chunk_id) REFERENCES knowledge_chunks(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_knowledge_embeddings_model ON knowledge_embeddings(embedding_model_id, dimensions, index_version);
+  `);
 }
 
 /**

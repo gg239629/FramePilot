@@ -62,6 +62,8 @@ export interface TvcGraphNode {
   materialRole?: MaterialRole;
   scriptShotIndex?: number;
   reference?: Pick<MaterialReference, "id" | "kind">;
+  /** 持久化分支标识：同一画布可同时承载多条独立创意分支，共享素材节点保持无分支引用 */
+  branchId?: string;
   id: string;
   kind: TvcNodeKind;
   title: string;
@@ -74,6 +76,14 @@ export interface TvcGraphNode {
   aspectRatio?: TvcAspectRatio;
   durationSec?: number;
   previewUrl?: string;
+  /** 自由节点的生成参数与已选结果。 */
+  free?: boolean;
+  instruction?: string;
+  imageResolution?: "1K" | "2K" | "4K";
+  videoResolution?: "480p" | "720p" | "1080p";
+  count?: number;
+  imageJobs?: string[];
+  audioFile?: { id: string; name: string };
   script?: import("../../api/schema").components["schemas"]["CanvasScript"];
   jobId?: string;
   error?: string;
@@ -123,9 +133,52 @@ export const TVC_TEMPLATE_PRESETS: readonly TvcTemplatePreset[] = [
   },
 ];
 
+export type AdArchetypeId =
+  | "pain-reversal"
+  | "feature-proof"
+  | "ugc-oral"
+  | "scene-drama"
+  | "product-film"
+  | "promo-convert"
+  | "custom-brief";
+
+export type HookStyleId =
+  | "pain-question"
+  | "visual-contrast"
+  | "result-first"
+  | "benefit-direct";
+
+export type DraftSource =
+  | "AI_RUN"
+  | "AI_SCRIPT"
+  | "TEMPLATE"
+  | "HOOK_TEMPLATE"
+  | "REVIEW_TEMPLATE";
+
+export interface ProductRef {
+  kind: "asset" | "output";
+  id: string;
+}
+
+export interface PreferredModels {
+  script?: string;
+  image?: string;
+  video?: string;
+}
+
+export interface PendingHookPlan {
+  count: 1 | 2 | 3;
+  styles: HookStyleId[];
+}
+
 export interface TvcBrief {
   directorPrompt: string;
   templateId?: string;
+  archetypeId?: AdArchetypeId;
+  selectedProductRefs?: ProductRef[];
+  preferredModels?: PreferredModels;
+  budgetCapCents?: number | null;
+  pendingHookPlan?: PendingHookPlan;
   platform: TvcPlatform;
   targetDurationSec: TvcDuration;
   aspectRatio: TvcAspectRatio;
@@ -142,6 +195,7 @@ export interface TvcCharacter {
   modelId?: string;
   modelName?: string;
   specSummary?: string;
+  portraitId?: string;
   portraitUrl?: string;
   hasReferenceFace?: boolean;
   wardrobe: string;
@@ -162,6 +216,8 @@ export interface TvcFrameSlot {
 /** 统一通用的镜头结构：镜头 1、镜头 2、镜头 3…… 一张卡管理画面、台词、音效和视频生成。 */
 export interface TvcShot {
   id: string;
+  /** 镜头修订号：每次编辑递增，防止过期异步结果覆盖新稿 */
+  revision?: number;
   durationSec: number;
   sceneName: string;
   cameraStyle: CameraStyle;
@@ -178,14 +234,30 @@ export interface TvcShot {
   motionPrompt?: string;
   /** 对照版本复用主版本镜头时锁定，跳过重复生成与计费。 */
   locked?: boolean;
+  /** 指向主版本被复用的镜头 ID，locked=true 时主版本更新画面或视频会自动同步。 */
+  reusedFromShotId?: string;
+  /** 关联知识库证据片段 ID 列表 */
+  evidenceIds?: string[];
+  /** 资料撤回或更新后标记待复核 */
+  reviewRequired?: boolean;
+  /** 首帧更新但下游视频尚未重做时标为过期 */
+  staleVideo?: boolean;
   videoStatus: ShotRenderStatus;
   videoProgress?: number;
 }
 
 export interface TvcVersion {
   id: string;
+  branchId?: string;
   name: string;
+  isMaster?: boolean;
   parentVersionId?: string;
+  hookStyle?: HookStyleId;
+  draftSource?: DraftSource;
+  platform?: TvcPlatform;
+  aspectRatio?: TvcAspectRatio;
+  targetDurationSec?: TvcDuration;
+  archetypeId?: AdArchetypeId;
   testVariable?: string;
   showSafeZone: boolean;
   updatedAt: string;
@@ -201,7 +273,23 @@ export interface ProjectTvcState {
   /** 简版 TapNow 自由节点画布：新建项目默认完全空白，用户可自由新增或用 AI 一键生成 */
   graphNodes: TvcGraphNode[];
   graphEdges: TvcCanvasEdge[];
+  /** 用户主动清空画布时置为 true，避免切回画布时自动从其他版本复活节点 */
+  canvasClearedByUser?: boolean;
   lastExportedAt?: string;
+}
+
+export function versionSpecs(state: ProjectTvcState, version?: TvcVersion): {
+  platform: TvcPlatform;
+  aspectRatio: TvcAspectRatio;
+  targetDurationSec: TvcDuration;
+  archetypeId: AdArchetypeId;
+} {
+  return {
+    platform: version?.platform ?? state.brief.platform,
+    aspectRatio: version?.aspectRatio ?? state.brief.aspectRatio,
+    targetDurationSec: version?.targetDurationSec ?? state.brief.targetDurationSec,
+    archetypeId: version?.archetypeId ?? state.brief.archetypeId ?? "pain-reversal",
+  };
 }
 
 export interface TvcComplianceIssue {
@@ -232,11 +320,15 @@ const RISKY_PATTERNS = [
   /\d+\s*(小时|天|年)(保[温冷鲜]|续航|防水)/,
 ];
 
-function makeId(prefix: string): string {
+export function makeWorkbenchId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
   }
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function makeId(prefix: string): string {
+  return makeWorkbenchId(prefix);
 }
 
 /** 通用镜头编号：镜头 1、镜头 2、镜头 3 ... */
@@ -268,6 +360,7 @@ export function characterFromEcomModel(model: EcomModel, existingId?: string): T
     modelId: model.id,
     modelName: model.name,
     specSummary: modelSpecSummary(model.spec),
+    portraitId: model.selectedPortrait?.id ?? undefined,
     portraitUrl: model.selectedPortrait?.url ?? model.referenceFaceUrl ?? undefined,
     hasReferenceFace: model.hasReferenceFace,
     wardrobe: "简约现代通勤穿搭，全片保持造型一致",
@@ -430,7 +523,7 @@ export function buildUniversalShots(
           .filter((o): o is Output => Boolean(o))
       : detail.outputs;
 
-  const firstAsset = detail.assets.find((a) => !a.mimeType.startsWith("video/"));
+  const firstAsset = detail.assets.find((a) => a.mimeType.startsWith("image/"));
   const isComedy = brief.style === "轻喜剧反转";
   const isCinema = brief.style === "电影质感";
   const shotDuration = brief.targetDurationSec === 15 ? 4 : brief.targetDurationSec === 60 ? 15 : 8;
@@ -582,8 +675,8 @@ export function buildTapNowGraphForShots(
   includeLegacyReferences = true,
 ): { graphNodes: TvcGraphNode[]; graphEdges: TvcCanvasEdge[] } {
   const defaultImageModel = detail.imageProviderId + "::" + detail.imageModelId;
-  const firstAsset = detail.assets.find((a) => !a.mimeType.startsWith("video/"));
-  const rowH = 220;
+  const firstAsset = detail.assets.find((a) => a.mimeType.startsWith("image/"));
+  const rowH = 320;
   const startY = 76;
   const midY = Math.max(120, startY + Math.floor(((Math.max(shots.length, 2) - 1) * rowH) / 2));
 
@@ -607,8 +700,8 @@ export function buildTapNowGraphForShots(
       id: castNodeId,
       kind: "cast",
       title: "演员（模特库）",
-      x: 320,
-      y: Math.max(76, midY - 110),
+      x: 480,
+      y: Math.max(76, midY - 160),
       prompt: "保持人物形象、穿搭与音色跨镜头一致",
       model: "模特库参考锁",
       status: "READY",
@@ -617,8 +710,8 @@ export function buildTapNowGraphForShots(
       id: productNodeId,
       kind: "product",
       title: "商品参考图",
-      x: 320,
-      y: Math.max(276, midY + 90),
+      x: 480,
+      y: Math.max(276, midY + 160),
       prompt: `锁定「${detail.name}」外观与细节真值`,
       model: "商品真值锁",
       previewUrl: firstAsset ? assetPreviewUrl(firstAsset) : undefined,
@@ -647,7 +740,7 @@ export function buildTapNowGraphForShots(
       kind: "text2img",
       title: `${label} · 文生图`,
       scriptShotIndex: includeLegacyReferences ? undefined : index,
-      x: 610,
+      x: 920,
       y,
       shotId: shot.id,
       prompt: shot.frame.prompt,
@@ -661,7 +754,7 @@ export function buildTapNowGraphForShots(
       kind: "img2vid",
       title: `${label} · 图生视频`,
       scriptShotIndex: includeLegacyReferences ? undefined : index,
-      x: 930,
+      x: 1360,
       y,
       shotId: shot.id,
       prompt: shot.motionPrompt || shot.visualDesc,
@@ -686,7 +779,7 @@ export function buildTapNowGraphForShots(
     id: outputNodeId,
     kind: "output",
     title: "成片合成",
-    x: 1240,
+    x: 1800,
     y: midY,
     prompt: "串联已连接的视频镜头、配音字幕与配乐音效",
     model: "三轨合成输出",
@@ -796,7 +889,12 @@ export function createInitialTvcState(
 
     const cut: TvcVersion = {
       id: makeId("cut"),
+      branchId: makeId("branch"),
       name: "版本 A（主推）",
+      isMaster: true,
+      platform: brief.platform,
+      aspectRatio: brief.aspectRatio,
+      targetDurationSec: brief.targetDurationSec,
       showSafeZone: true,
       updatedAt: new Date().toISOString(),
       shots,
@@ -815,7 +913,12 @@ export function createInitialTvcState(
   // 默认空白画布：0 节点、0 连线、0 镜头
   const emptyCut: TvcVersion = {
     id: makeId("cut"),
+    branchId: makeId("branch"),
     name: "版本 A（主推）",
+    isMaster: true,
+    platform: brief.platform,
+    aspectRatio: brief.aspectRatio,
+    targetDurationSec: brief.targetDurationSec,
     showSafeZone: true,
     updatedAt: new Date().toISOString(),
     shots: [],
@@ -845,13 +948,20 @@ export function addNodeToTapNowCanvas(
     state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions[0]!;
   const existingOfKind = state.graphNodes.filter((n) => n.kind === kind).length;
   const defaultImageModel = detail.imageProviderId + "::" + detail.imageModelId;
-  const firstAsset = detail.assets.find((a) => !a.mimeType.startsWith("video/"));
+  const firstAsset = detail.assets.find((a) => a.mimeType.startsWith("image/"));
   const product = detail.name.trim() || "本品";
 
   let nextShots = activeVersion.shots.slice();
   let createdNode: TvcGraphNode;
   const nextEdges = state.graphEdges.slice();
   const sourceNode = state.graphNodes.find((node) => node.id === linkFromNodeId);
+  const inheritedBranchId = sourceNode?.branchId;
+  const isSharedMaterialKind = kind === "material" || kind === "product" || kind === "cast";
+  const resolvedBranchId = isSharedMaterialKind
+    ? undefined
+    : kind === "prompt"
+      ? (inheritedBranchId ?? makeId("branch"))
+      : (inheritedBranchId ?? activeVersion.branchId ?? "branch-main");
 
   if (kind === "material") {
     const asset = materialRole === "product" ? detail.assets.find((a) => a.mimeType.startsWith("image/")) : undefined;
@@ -994,17 +1104,21 @@ export function addNodeToTapNowCanvas(
     };
   }
 
+  const createdWithBranch: TvcGraphNode = resolvedBranchId && !createdNode.branchId
+    ? { ...createdNode, branchId: resolvedBranchId }
+    : createdNode;
+
   if (linkFromNodeId) {
     nextEdges.push({
       id: makeId("edge"),
       fromNodeId: linkFromNodeId,
-      toNodeId: createdNode.id,
+      toNodeId: createdWithBranch.id,
     });
   }
 
   const nextState: ProjectTvcState = {
     ...state,
-    graphNodes: [...state.graphNodes, createdNode],
+    graphNodes: [...state.graphNodes, createdWithBranch],
     graphEdges: nextEdges,
     versions: state.versions.map((v) =>
       v.id === activeVersion.id
@@ -1013,7 +1127,7 @@ export function addNodeToTapNowCanvas(
     ),
   };
 
-  return { nextState, createdNode };
+  return { nextState, createdNode: createdWithBranch };
 }
 
 /** 按节点类型列拓扑一键整理画布坐标，适配任意自由搭建的节点组合。 */
@@ -1028,14 +1142,14 @@ export function autoLayoutTapNowNodes(nodes: readonly TvcGraphNode[]): TvcGraphN
     audio: 3,
     output: 4,
   };
-  const colX = [44, 336, 636, 956, 1266];
+  const colX = [44, 484, 924, 1364, 1804];
   const colCounters = [0, 0, 0, 0, 0];
 
   // 仅对存在节点的列压缩水平间距，避免少量节点时画面偏右
   const presentCols = Array.from(new Set(nodes.map((n) => colOrder[n.kind]))).sort((a, b) => a - b);
   const compactX = new Map<number, number>();
   presentCols.forEach((col, compactIdx) => {
-    compactX.set(col, colX[compactIdx] ?? 44 + compactIdx * 310);
+    compactX.set(col, colX[compactIdx] ?? 44 + compactIdx * 440);
   });
 
   return nodes.map((node) => {
@@ -1045,7 +1159,7 @@ export function autoLayoutTapNowNodes(nodes: readonly TvcGraphNode[]): TvcGraphN
     return {
       ...node,
       x: compactX.get(col) ?? colX[col] ?? 60,
-      y: 84 + row * 220,
+      y: 84 + row * 320,
     };
   });
 }
@@ -1054,8 +1168,15 @@ export function cloneTvcAbCut(source: TvcVersion, totalVersions: number): TvcVer
   const letter = String.fromCharCode(65 + Math.min(totalVersions, 25));
   return {
     id: makeId("cut"),
+    branchId: makeId("branch"),
     name: `版本 ${letter}（对照版）`,
+    isMaster: false,
     parentVersionId: source.id,
+    draftSource: "HOOK_TEMPLATE",
+    platform: source.platform,
+    aspectRatio: source.aspectRatio,
+    targetDurationSec: source.targetDurationSec,
+    archetypeId: source.archetypeId,
     testVariable: "仅替换镜头 1，其余镜头复用主版本",
     showSafeZone: source.showSafeZone,
     updatedAt: new Date().toISOString(),
@@ -1063,11 +1184,55 @@ export function cloneTvcAbCut(source: TvcVersion, totalVersions: number): TvcVer
       ...shot,
       id: makeId("shot"),
       locked: index > 0,
+      reusedFromShotId: index > 0 ? shot.id : undefined,
       videoUrl: index > 0 ? shot.videoUrl : undefined,
       videoStatus: index > 0 && shot.videoStatus === "READY" ? "READY" : "IDLE",
       videoProgress: index > 0 && shot.videoStatus === "READY" ? 100 : undefined,
     })),
   };
+}
+
+/**
+ * 兼容旧版 schemaVersion=3 画布：保留全部原节点、连线和镜头，仅为缺少 branchId / revision 的
+ * 实体按拓扑补齐稳定标识；共享素材节点（material/product/cast）保持引用而不强行归属单分支。
+ */
+export function ensureCanvasBranchIds(state: ProjectTvcState): ProjectTvcState {
+  const sharedKinds = new Set<TvcNodeKind>(["material", "product", "cast"]);
+  const assigned = new Map<string, string>();
+  for (const node of state.graphNodes) {
+    if (sharedKinds.has(node.kind)) continue;
+    if (node.branchId) assigned.set(node.id, node.branchId);
+    else if (node.kind === "prompt") assigned.set(node.id, `branch-${node.id}`);
+  }
+  // 沿有向边向下游传播分支 ID
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const edge of state.graphEdges) {
+      const fromBranch = assigned.get(edge.fromNodeId);
+      if (!fromBranch) continue;
+      const toNode = state.graphNodes.find((n) => n.id === edge.toNodeId);
+      if (!toNode || sharedKinds.has(toNode.kind)) continue;
+      if (!assigned.has(toNode.id)) {
+        assigned.set(toNode.id, fromBranch);
+        changed = true;
+      }
+    }
+  }
+  const graphNodes = state.graphNodes.map((node) => {
+    if (sharedKinds.has(node.kind)) return node;
+    const branchId = assigned.get(node.id) ?? node.branchId ?? `branch-${state.activeVersionId}`;
+    return node.branchId === branchId ? node : { ...node, branchId };
+  });
+  const versions = state.versions.map((version) => ({
+    ...version,
+    branchId: version.branchId ?? `branch-${version.id}`,
+    shots: version.shots.map((shot) => ({
+      ...shot,
+      revision: shot.revision ?? 1,
+    })),
+  }));
+  return { ...state, graphNodes, versions };
 }
 
 export function loadProjectTvcState(detail: ProjectDetail): ProjectTvcState {
@@ -1083,28 +1248,39 @@ export function loadProjectTvcState(detail: ProjectDetail): ProjectTvcState {
       ) {
         const hasActive = parsed.versions.some((v) => v.id === parsed.activeVersionId);
         const fallbackImageModel = detail.imageProviderId + "::" + detail.imageModelId;
-        return {
+        const hasAnyMaster = parsed.versions.some((v) => v.isMaster);
+        const versionById = new Map(parsed.versions.map((v) => [v.id, v]));
+        return ensureCanvasBranchIds({
           ...parsed,
           activeVersionId: hasActive ? parsed.activeVersionId : parsed.versions[0]!.id,
           graphNodes: Array.isArray(parsed.graphNodes) ? parsed.graphNodes : [],
           graphEdges: Array.isArray(parsed.graphEdges) ? parsed.graphEdges : [],
-          versions: parsed.versions.map((version) => ({
-            ...version,
-            shots: version.shots.map((shot) => ({
-              ...shot,
-              frame: {
-                ...shot.frame,
-                imageModel: shot.frame.imageModel || fallbackImageModel,
-              },
-            })),
-          })),
-        };
+          versions: parsed.versions.map((version, versionIdx) => {
+            const parent = version.parentVersionId ? versionById.get(version.parentVersionId) : undefined;
+            const isMaster = version.isMaster ?? (!version.parentVersionId && (!hasAnyMaster ? versionIdx === 0 : false));
+            return {
+              ...version,
+              isMaster,
+              shots: version.shots.map((shot, shotIdx) => ({
+                ...shot,
+                revision: shot.revision ?? 1,
+                reusedFromShotId:
+                  shot.reusedFromShotId ??
+                  (shot.locked && parent?.shots[shotIdx] ? parent.shots[shotIdx]!.id : undefined),
+                frame: {
+                  ...shot.frame,
+                  imageModel: shot.frame.imageModel || fallbackImageModel,
+                },
+              })),
+            };
+          }),
+        });
       }
     }
   } catch {
     // 忽略存储异常并重建初始空白态
   }
-  return createInitialTvcState(detail);
+  return ensureCanvasBranchIds(createInitialTvcState(detail));
 }
 
 export function saveProjectTvcState(projectId: string, state: ProjectTvcState): void {
@@ -1266,6 +1442,7 @@ export function aiPlanFullTvc(
 
   return {
     ...currentState,
+    canvasClearedByUser: false,
     brief,
     characters,
     graphNodes,

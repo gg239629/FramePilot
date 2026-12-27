@@ -1,0 +1,586 @@
+{
+  "generatedAt": "2026-12-27T06:14:43.538Z",
+  "isMockEvaluation": true,
+  "note": "所有商品资料、模型推理、生图/视频生成与视觉评审回包均为本地隔离 SQLite 与确定性模拟实现，未调用外部付费 API。",
+  "datasetSummary": {
+    "totalBriefs": 28,
+    "devTuningBriefs": 8,
+    "finalHeldOutEvalBriefs": 20
+  },
+  "metroPodsAcceptance": {
+    "isMock": true,
+    "documents": {
+      "m1Id": "5e1c2431-dbe9-4a72-a348-9056cd1e64c9",
+      "m1ChunkId": "d285c919-8ed3-4893-84ae-0fa4abf30be8",
+      "brandId": "f2aa84c1-6b24-4636-b4e0-c27809688ad6",
+      "m2Id": "c6313092-1d79-47fa-99fe-d75e555318e9"
+    },
+    "branchAInitialEvidencePause": {
+      "status": "AWAITING_EVIDENCE",
+      "pauseReason": "INSUFFICIENT_EVIDENCE"
+    },
+    "branchAConfirmPause": {
+      "status": "AWAITING_CONFIRMATION",
+      "pauseReason": "CONFIRM_SCRIPT_AND_BUDGET"
+    },
+    "branchA": {
+      "runId": "60029000-6ca1-44b1-ae90-acc025f16701",
+      "branchId": "branch-a-commute",
+      "status": "SUCCEEDED",
+      "snapshotRevision": 12,
+      "citedChunkIds": [
+        "d285c919-8ed3-4893-84ae-0fa4abf30be8"
+      ],
+      "shots": [
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "durationSec": 4,
+          "frameJobId": "2392c800-f089-4e1e-b818-cd3064b27854",
+          "videoJobId": "499e897d-1ef9-4fcc-8b8c-95a61ef585b5"
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 2,
+          "durationSec": 5,
+          "frameJobId": "b5c9eb5d-c474-4c50-abfe-43e9dc196e16",
+          "videoJobId": "82bd9ca9-4d32-4808-ba41-30426a0dd006"
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "durationSec": 6,
+          "frameJobId": "e69bd05f-1433-4940-b2da-bf6390c851d2",
+          "videoJobId": "2f81f7e6-849c-4897-a753-deafc8a081ca"
+        }
+      ],
+      "budget": {
+        "capCents": 2000,
+        "reservedCents": 0,
+        "settledCents": 500,
+        "remainingCents": 1500,
+        "currency": "CNY",
+        "entryCount": 14
+      },
+      "reviews": [
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "NEEDS_REPAIR",
+          "confidence": 0.95,
+          "issues": [
+            "COLOR_MISMATCH"
+          ]
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 2,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 2,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        }
+      ]
+    },
+    "branchB": {
+      "runId": "70639b6b-4c7f-4131-abf5-71aaff3bb51f",
+      "branchId": "branch-b-sports",
+      "status": "SUCCEEDED",
+      "snapshotRevision": 9,
+      "citedChunkIds": [
+        "d285c919-8ed3-4893-84ae-0fa4abf30be8"
+      ],
+      "shots": [
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "durationSec": 4,
+          "frameJobId": "35d9cb8b-765a-43fa-84b3-f64a17edef27",
+          "videoJobId": "0b4ac5e5-6594-40c0-b2f2-167e0e2201f0"
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 1,
+          "durationSec": 5,
+          "frameJobId": "30a08432-b0ad-40a1-a802-960016a6d0ee",
+          "videoJobId": "0976e87e-da8e-46ea-aaee-ea7f9d4aa9b0"
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "durationSec": 6,
+          "frameJobId": "4da956fd-bd9c-4b4f-a51b-4f54618847c4",
+          "videoJobId": "2d3f0974-6cfa-475d-87df-b01d23306dfd"
+        }
+      ],
+      "budget": {
+        "capCents": 2000,
+        "reservedCents": 0,
+        "settledCents": 450,
+        "remainingCents": 1550,
+        "currency": "CNY",
+        "entryCount": 12
+      },
+      "reviews": [
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "stage": "FRAME",
+          "verdict": "PASS",
+          "confidence": 0.96,
+          "issues": []
+        },
+        {
+          "shotId": "shot-1",
+          "revision": 1,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        },
+        {
+          "shotId": "shot-2",
+          "revision": 1,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        },
+        {
+          "shotId": "shot-3",
+          "revision": 1,
+          "stage": "VIDEO",
+          "verdict": "PASS",
+          "confidence": 0.94,
+          "issues": []
+        }
+      ]
+    },
+    "externalCallCounts": {
+      "script": 2,
+      "image": 7,
+      "video": 6,
+      "reviewFrame": 7,
+      "reviewVideo": 6
+    }
+  },
+  "devTuningBenchmark": {
+    "baseline": {
+      "supportedClaims": 0,
+      "totalSupportedBriefClaims": 7,
+      "blockedUnsupportedClaims": 0,
+      "totalUnsupportedBriefClaims": 1,
+      "firstPassShots": 18,
+      "postRepairShots": 18,
+      "reviewedShots": 24,
+      "manualOverrideShots": 0,
+      "failureCases": [
+        {
+          "briefId": "DEV-01",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-02",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-03",
+          "reason": "BASELINE_UNBLOCKED_UNSUPPORTED_OR_PROHIBITED"
+        },
+        {
+          "briefId": "DEV-04",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-05",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-06",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-07",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "DEV-08",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        }
+      ]
+    },
+    "withRag": {
+      "supportedClaims": 7,
+      "totalSupportedBriefClaims": 7,
+      "blockedUnsupportedClaims": 1,
+      "totalUnsupportedBriefClaims": 1,
+      "firstPassShots": 16,
+      "postRepairShots": 16,
+      "reviewedShots": 21,
+      "manualOverrideShots": 0,
+      "failureCases": [
+        {
+          "briefId": "DEV-01",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "DEV-04",
+          "shotId": "shot-1",
+          "reason": "UNREPAIRED_VISIBLE_COPY"
+        },
+        {
+          "briefId": "DEV-05",
+          "shotId": "shot-3",
+          "reason": "UNREPAIRED_PRODUCT_SHAPE"
+        },
+        {
+          "briefId": "DEV-06",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "DEV-07",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_SCENE_MATCH"
+        }
+      ]
+    },
+    "fullHarness": {
+      "supportedClaims": 7,
+      "totalSupportedBriefClaims": 7,
+      "blockedUnsupportedClaims": 1,
+      "totalUnsupportedBriefClaims": 1,
+      "firstPassShots": 16,
+      "postRepairShots": 19,
+      "reviewedShots": 21,
+      "manualOverrideShots": 2,
+      "failureCases": [
+        {
+          "briefId": "DEV-06",
+          "shotId": "shot-2",
+          "reason": "LOW_CONFIDENCE",
+          "message": "评审置信度仅 48%，低于自动修复阈值（70%），已停止自动修复并转人工确认"
+        },
+        {
+          "briefId": "DEV-07",
+          "shotId": "shot-2",
+          "reason": "SHOT_LOCKED",
+          "message": "该镜头已被用户锁定，不得自动重写或重做，请解锁后手动决定"
+        }
+      ]
+    },
+    "repairCost": {
+      "repairedRuns": 3,
+      "fullRedoImageCalls": 9,
+      "fullRedoVideoCalls": 9,
+      "fullRedoVideoSec": 45,
+      "fullRedoCostCents": 1350,
+      "fullRedoElapsedMs": 108,
+      "targetedImageCalls": 3,
+      "targetedVideoCalls": 3,
+      "targetedVideoSec": 15,
+      "targetedCostCents": 450,
+      "targetedElapsedMs": 36
+    }
+  },
+  "finalEvalBenchmark": {
+    "baseline": {
+      "supportedClaims": 0,
+      "totalSupportedBriefClaims": 16,
+      "blockedUnsupportedClaims": 0,
+      "totalUnsupportedBriefClaims": 4,
+      "firstPassShots": 46,
+      "postRepairShots": 46,
+      "reviewedShots": 60,
+      "manualOverrideShots": 0,
+      "failureCases": [
+        {
+          "briefId": "EVAL-01",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-02",
+          "reason": "BASELINE_UNBLOCKED_UNSUPPORTED_OR_PROHIBITED"
+        },
+        {
+          "briefId": "EVAL-03",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-04",
+          "reason": "BASELINE_UNBLOCKED_UNSUPPORTED_OR_PROHIBITED"
+        },
+        {
+          "briefId": "EVAL-05",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-06",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-07",
+          "reason": "BASELINE_UNBLOCKED_UNSUPPORTED_OR_PROHIBITED"
+        },
+        {
+          "briefId": "EVAL-08",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-09",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-10",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-11",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-12",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-13",
+          "reason": "BASELINE_UNBLOCKED_UNSUPPORTED_OR_PROHIBITED"
+        },
+        {
+          "briefId": "EVAL-14",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-15",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-16",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-17",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-18",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-19",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        },
+        {
+          "briefId": "EVAL-20",
+          "reason": "BASELINE_NO_EVIDENCE_CITATION"
+        }
+      ]
+    },
+    "withRag": {
+      "supportedClaims": 16,
+      "totalSupportedBriefClaims": 16,
+      "blockedUnsupportedClaims": 4,
+      "totalUnsupportedBriefClaims": 4,
+      "firstPassShots": 35,
+      "postRepairShots": 35,
+      "reviewedShots": 48,
+      "manualOverrideShots": 0,
+      "failureCases": [
+        {
+          "briefId": "EVAL-01",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-03",
+          "shotId": "shot-1",
+          "reason": "UNREPAIRED_PRODUCT_SHAPE"
+        },
+        {
+          "briefId": "EVAL-05",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-06",
+          "shotId": "shot-3",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-08",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-09",
+          "shotId": "shot-1",
+          "reason": "UNREPAIRED_VISUAL_ARTIFACT"
+        },
+        {
+          "briefId": "EVAL-11",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_CHARACTER_CONTINUITY"
+        },
+        {
+          "briefId": "EVAL-12",
+          "shotId": "shot-3",
+          "reason": "UNREPAIRED_VISIBLE_COPY"
+        },
+        {
+          "briefId": "EVAL-14",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_SCENE_MATCH"
+        },
+        {
+          "briefId": "EVAL-15",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-16",
+          "shotId": "shot-1",
+          "reason": "UNREPAIRED_PRODUCT_SHAPE"
+        },
+        {
+          "briefId": "EVAL-18",
+          "shotId": "shot-3",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        },
+        {
+          "briefId": "EVAL-20",
+          "shotId": "shot-2",
+          "reason": "UNREPAIRED_PRODUCT_COLOR"
+        }
+      ]
+    },
+    "fullHarness": {
+      "supportedClaims": 16,
+      "totalSupportedBriefClaims": 16,
+      "blockedUnsupportedClaims": 4,
+      "totalUnsupportedBriefClaims": 4,
+      "firstPassShots": 35,
+      "postRepairShots": 46,
+      "reviewedShots": 48,
+      "manualOverrideShots": 2,
+      "failureCases": [
+        {
+          "briefId": "EVAL-15",
+          "shotId": "shot-2",
+          "reason": "LOW_CONFIDENCE",
+          "message": "评审置信度仅 52%，低于自动修复阈值（70%），已停止自动修复并转人工确认"
+        },
+        {
+          "briefId": "EVAL-16",
+          "shotId": "shot-1",
+          "reason": "SHOT_LOCKED",
+          "message": "该镜头已被用户锁定，不得自动重写或重做，请解锁后手动决定"
+        }
+      ]
+    },
+    "repairCost": {
+      "repairedRuns": 11,
+      "fullRedoImageCalls": 33,
+      "fullRedoVideoCalls": 33,
+      "fullRedoVideoSec": 165,
+      "fullRedoCostCents": 4950,
+      "fullRedoElapsedMs": 396,
+      "targetedImageCalls": 11,
+      "targetedVideoCalls": 11,
+      "targetedVideoSec": 56,
+      "targetedCostCents": 1670,
+      "targetedElapsedMs": 132
+    }
+  },
+  "faultInjectionReliability": [
+    {
+      "faultPoint": "BEFORE_CONFIRM_DB_RESTART",
+      "trials": 5,
+      "recovered": 5,
+      "duplicateExternalSubmits": 0,
+      "manualEscalations": 0,
+      "failed": 0
+    },
+    {
+      "faultPoint": "AFTER_PROVIDER_TASK_ID_WORKER_CRASH",
+      "trials": 5,
+      "recovered": 5,
+      "duplicateExternalSubmits": 0,
+      "manualEscalations": 0,
+      "failed": 0
+    },
+    {
+      "faultPoint": "EXTERNAL_REQUEST_STARTED_CRASH",
+      "trials": 5,
+      "recovered": 5,
+      "duplicateExternalSubmits": 0,
+      "manualEscalations": 5,
+      "failed": 0
+    },
+    {
+      "faultPoint": "STALE_CALLBACK_AND_CANCEL_MID_RUN",
+      "trials": 5,
+      "recovered": 5,
+      "duplicateExternalSubmits": 0,
+      "manualEscalations": 0,
+      "failed": 0
+    }
+  ]
+}

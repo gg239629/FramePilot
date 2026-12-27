@@ -20,6 +20,7 @@
 }
 
 .head { margin-bottom: 24px; }
+.head[data-section="recommendation"] { margin-bottom: 16px; }
 .title h1, .page h2, .page h3 { font-family: var(--font-body); margin: 0; }
 .title h1 { font-weight: 700; font-size: 29px; }
 .page h2 { font-size: 17px; font-weight: 650; }

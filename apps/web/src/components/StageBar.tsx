@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 
 import {
-  TVC_VIEWS,
+  TVC_FLOW_VIEWS,
   TVC_VIEW_META,
   VIEW_META,
   VIEWS,
@@ -29,7 +29,7 @@ type Props = KvProps | TvcProps;
 export function StageBar(props: Props) {
   const steps =
     props.mode === "tvc"
-      ? TVC_VIEWS.map((view) => ({
+      ? TVC_FLOW_VIEWS.map((view) => ({
           key: view,
           index: TVC_VIEW_META[view].index,
           label: TVC_VIEW_META[view].label,

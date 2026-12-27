@@ -486,6 +486,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/canvas-jobs/{jobId}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCanvasText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/files/canvas/{jobId}": {
         parameters: {
             query?: never;
@@ -1804,6 +1822,223 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/creative-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listCreativeRuns"];
+        put?: never;
+        post: operations["createCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getCreativeRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pauseCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resumeCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["repairCreativeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/creative-runs/{runId}/shots/{shotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+                shotId: components["parameters"]["ShotId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["patchCreativeRunShot"];
+        trace?: never;
+    };
+    "/projects/{projectId}/knowledge-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listKnowledgeDocuments"];
+        put?: never;
+        post: operations["createKnowledgeDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge-documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["KnowledgeDocumentId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getKnowledgeDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateKnowledgeDocument"];
+        trace?: never;
+    };
+    "/projects/{projectId}/knowledge-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/knowledge-reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reindexKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1839,7 +2074,7 @@ export interface components {
         /** @enum {string} */
         CopywritingTarget: "PRODUCT_DESCRIPTION" | "PLANNING_INSTRUCTION" | "LISTING";
         /** @enum {string} */
-        JobType: "CANVAS" | "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
+        JobType: "CANVAS" | "CREATIVE_ORCHESTRATE" | "CREATIVE_REVIEW" | "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
         /** @enum {string} */
         JobStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
         /** @enum {string} */
@@ -1868,26 +2103,45 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "job.updated" | "storyboard.updated" | "output.created" | "edit-session.updated" | "edit-turn.updated" | "export.updated" | "provider.updated" | "layer-plan.updated" | "layer-export.updated";
+            type: "job.updated" | "storyboard.updated" | "output.created" | "edit-session.updated" | "edit-turn.updated" | "export.updated" | "provider.updated" | "layer-plan.updated" | "layer-export.updated" | "creative-run.updated" | "knowledge.updated";
             /** Format: uuid */
             projectId: string;
             /** Format: date-time */
             occurredAt: string;
             data: unknown;
         };
+        ModelPricing: {
+            currency?: string;
+            perImageCents?: number;
+            perVideoSecondCents?: number;
+            per1kInputTokensCents?: number;
+            per1kOutputTokensCents?: number;
+        };
         ModelCapabilities: {
             supportsVision: boolean;
             supportsThinking: boolean;
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
+            supportsVisualReview?: boolean;
+            contextWindowTokens?: number;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
             /** @constant */
             videoProtocol?: "ark";
+            /** @constant */
+            embeddingProtocol?: "openai_embeddings";
+            embeddingDimensions?: number;
             /**
              * @description Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
              * @enum {string}
              */
             segmentationProtocol?: "fal" | "grounded_sam" | "seedream_layerize" | "gitee_sam3" | "gemini_layerize";
+            pricing?: {
+                currency?: string;
+                perImageCents?: number;
+                perVideoSecondCents?: number;
+                per1kInputTokensCents?: number;
+                per1kOutputTokensCents?: number;
+            };
         };
         ModelDefinition: {
             id: string;
@@ -1896,14 +2150,26 @@ export interface components {
             supportsThinking: boolean;
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
+            supportsVisualReview?: boolean;
+            contextWindowTokens?: number;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
             /** @constant */
             videoProtocol?: "ark";
+            /** @constant */
+            embeddingProtocol?: "openai_embeddings";
+            embeddingDimensions?: number;
             /**
              * @description Segmentation API protocol declared for this model; mutually exclusive with imageApiKind.
              * @enum {string}
              */
             segmentationProtocol?: "fal" | "grounded_sam" | "seedream_layerize" | "gitee_sam3" | "gemini_layerize";
+            pricing?: {
+                currency?: string;
+                perImageCents?: number;
+                perVideoSecondCents?: number;
+                per1kInputTokensCents?: number;
+                per1kOutputTokensCents?: number;
+            };
         };
         Asset: {
             /** Format: uuid */
@@ -1928,7 +2194,12 @@ export interface components {
         };
         CanvasJobInput: {
             /** @enum {string} */
-            kind: "script" | "image" | "video";
+            kind: "script" | "text" | "image" | "video";
+            plan?: boolean;
+            /** @enum {string} */
+            imageResolution?: "1K" | "2K" | "4K";
+            /** @enum {string} */
+            videoResolution?: "480p" | "720p" | "1080p";
             /** Format: uuid */
             providerId: string;
             modelId: string;
@@ -1958,10 +2229,22 @@ export interface components {
         CanvasScript: {
             summary: string;
             shots: {
+                shotId?: string;
                 visual: string;
                 motion: string;
                 dialogue: string;
                 seconds: number;
+            }[];
+            claims?: components["schemas"]["ScriptClaim"][];
+        };
+        CanvasText: {
+            text: string;
+            nodes?: {
+                /** @enum {string} */
+                kind: "prompt" | "text2img" | "img2vid" | "audio";
+                prompt: string;
+                inputs: number[];
+                durationSec?: number;
             }[];
         };
         CopywritingResult: {
@@ -2382,6 +2665,17 @@ export interface components {
             source: "auto" | "manual";
             bbox?: components["schemas"]["LayerBbox"] | null;
         };
+        LegacyCanvasScript: {
+            summary: string;
+            shots: {
+                shotId?: string;
+                visual: string;
+                motion: string;
+                dialogue: string;
+                seconds: number;
+            }[];
+            claims?: components["schemas"]["ScriptClaim"][];
+        };
         LibraryAsset: {
             /** @description Synthetic library item ID: 'asset:<uuid>', 'output:<uuid>', 'model:<portraitUuid>' or 'layer:<layerExportUuid>:<index>'. */
             id: string;
@@ -2420,14 +2714,20 @@ export interface components {
             supportsThinking: boolean;
             supportsTools: boolean;
             supportsStructuredOutput: boolean;
+            supportsVisualReview?: boolean;
+            contextWindowTokens?: number;
             imageApiKind?: "openai_images" | "gemini" | "custom" | null;
             /** @constant */
             videoProtocol?: "ark";
+            /** @constant */
+            embeddingProtocol?: "openai_embeddings";
+            embeddingDimensions?: number;
             /**
              * @description Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.
              * @enum {string}
              */
             segmentationProtocol?: "fal" | "grounded_sam" | "seedream_layerize" | "gitee_sam3" | "gemini_layerize";
+            pricing?: components["schemas"]["ModelPricing"];
         };
         ModelRef: {
             /** Format: uuid */
@@ -2998,10 +3298,10 @@ export interface components {
         TestProviderInput: {
             modelId: string;
             /**
-             * @description segmentation probes the declared segmentation API with zero cost.
+             * @description segmentation and embedding probe connectivity with zero generation cost.
              * @enum {string}
              */
-            kind?: "reasoning" | "image" | "segmentation";
+            kind?: "reasoning" | "image" | "segmentation" | "embedding" | "visual_review";
         };
         UpdateAssetInput: {
             role?: components["schemas"]["AssetRole"];
@@ -3030,6 +3330,447 @@ export interface components {
              * @description 同一人正面清晰人像，仅支持图片文件。
              */
             file: string;
+        };
+        /** @enum {string} */
+        CreativeRunStatus: "QUEUED" | "RUNNING" | "AWAITING_CONFIRMATION" | "AWAITING_EVIDENCE" | "AWAITING_MANUAL_REVIEW" | "PAUSED" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+        /** @enum {string} */
+        CreativeStepName: "PARSE_BRIEF" | "RETRIEVE_EVIDENCE" | "ASSEMBLE_CONTEXT" | "GENERATE_SCRIPT" | "VALIDATE_SCRIPT" | "CONFIRM_PLAN" | "GENERATE_FRAME" | "REVIEW_FRAME" | "REPAIR_FRAME" | "GENERATE_VIDEO" | "REVIEW_VIDEO" | "REPAIR_VIDEO" | "DELIVER";
+        /** @enum {string} */
+        CreativeStepStatus: "PENDING" | "QUEUED" | "RUNNING" | "WAITING_JOB" | "AWAITING_INPUT" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "SKIPPED";
+        /** @enum {string} */
+        CreativeEnqueueState: "NOT_NEEDED" | "PENDING_ENQUEUE" | "ENQUEUED" | "DISPATCH_FAILED";
+        /** @enum {string} */
+        KnowledgeCategory: "PRODUCT_FACT" | "BRAND_GUIDELINE" | "PLATFORM_RULE" | "HISTORICAL_CREATIVE";
+        /** @enum {string} */
+        KnowledgeDocumentStatus: "ACTIVE" | "INACTIVE" | "REVOKED";
+        /** @enum {string} */
+        ReviewVerdict: "PASS" | "NEEDS_REPAIR" | "NEEDS_MANUAL_REVIEW";
+        /** @enum {string} */
+        ReviewStage: "FRAME" | "VIDEO";
+        /** @enum {string} */
+        ShotChangeKind: "visual" | "frame" | "motion" | "duration" | "dialogue" | "subtitle";
+        ScriptClaim: {
+            claimId: string;
+            shotId: string;
+            claimText: string;
+            evidenceIds: string[];
+            verified?: boolean;
+            issues?: string[];
+        };
+        ScriptValidationIssue: {
+            code: string;
+            shotId?: string | null;
+            field: string;
+            expected: string;
+            actual: string;
+            message: string;
+            /** @enum {string} */
+            severity: "error" | "warning";
+            hardBlock: boolean;
+        };
+        CreativeSnapshotNode: {
+            id: string;
+            /** @enum {string} */
+            kind: "material" | "prompt" | "cast" | "product" | "text2img" | "img2vid" | "audio" | "output";
+            title: string;
+            branchId?: string;
+            shotId?: string;
+            /** @enum {string} */
+            materialRole?: "actor" | "product" | "scene";
+            scriptShotIndex?: number;
+            reference?: {
+                /** @enum {string} */
+                kind: "asset" | "output" | "canvas" | "portrait" | "face";
+                /** Format: uuid */
+                id: string;
+            };
+            prompt: string;
+            model: string;
+            /** @enum {string} */
+            aspectRatio?: "9:16" | "16:9" | "1:1";
+            durationSec?: number;
+            /** Format: uuid */
+            jobId?: string;
+            /** @enum {string} */
+            status?: "IDLE" | "RENDERING" | "READY";
+        };
+        CreativeSnapshotEdge: {
+            id: string;
+            fromNodeId: string;
+            toNodeId: string;
+        };
+        CreativeSnapshotShot: {
+            shotId: string;
+            revision: number;
+            durationSec: number;
+            visualDesc: string;
+            motionPrompt: string;
+            dialogue: string;
+            subtitleOverlay?: string;
+            locked?: boolean;
+            /** @enum {string} */
+            frameSourceKind?: "OUTPUT" | "ASSET" | "MODEL_PORTRAIT" | "CANVAS" | "NONE";
+            frameSourceId?: string | null;
+            frameJobId?: string | null;
+            videoJobId?: string | null;
+            imageModel?: string;
+            videoModel?: string;
+            evidenceIds?: string[];
+            reviewRequired?: boolean;
+            staleVideo?: boolean;
+        };
+        CreativeModelSelection: {
+            scriptModel?: string | null;
+            imageModel?: string | null;
+            videoModel?: string | null;
+            embeddingModel?: string | null;
+            reviewModel?: string | null;
+        };
+        CreativeSnapshot: {
+            schemaVersion: number;
+            /** Format: uuid */
+            projectId: string;
+            versionId: string;
+            branchId: string;
+            productId?: string | null;
+            brandId?: string | null;
+            rootNodeId?: string | null;
+            targetNodeIds?: string[];
+            skipScript?: boolean;
+            brief: {
+                prompt: string;
+                platform: string;
+                /** @enum {string} */
+                ratio: "9:16" | "16:9" | "1:1";
+                durationSec: number;
+                style?: string;
+                storySummary?: string;
+            };
+            models: components["schemas"]["CreativeModelSelection"];
+            assets: {
+                /** @enum {string} */
+                kind: "asset" | "output" | "canvas" | "portrait" | "face";
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                role: "actor" | "product" | "scene";
+                version?: string;
+                description?: string;
+            }[];
+            nodes: components["schemas"]["CreativeSnapshotNode"][];
+            edges: components["schemas"]["CreativeSnapshotEdge"][];
+            shots: components["schemas"]["CreativeSnapshotShot"][];
+            budget: {
+                capCents: number | null;
+                currency: string;
+                maxRepairRoundsPerShot?: number;
+            };
+        };
+        CreateCreativeRunInput: {
+            versionId: string;
+            branchId: string;
+            productId?: string | null;
+            brandId?: string | null;
+            rootNodeId?: string | null;
+            targetNodeIds?: string[];
+            skipScript?: boolean;
+            autoStart?: boolean;
+            idempotencyKey?: string;
+            snapshot: components["schemas"]["CreativeSnapshot"];
+        };
+        ConfirmCreativeRunInput: {
+            expectedRevision: number;
+            idempotencyKey: string;
+            /** @enum {string} */
+            action?: "CONFIRM" | "SUPPLEMENT_EVIDENCE" | "REWRITE_BRIEF" | "APPROVE_DELIVERY" | "RESOLVE_MANUAL";
+            budgetCapCents?: number | null;
+            budgetCurrency?: string;
+            supplementText?: string;
+            supplementTitle?: string;
+            rewrittenPrompt?: string;
+            approvedShotIds?: string[];
+            note?: string;
+        };
+        RepairCreativeRunInput: {
+            shotId: string;
+            expectedRevision: number;
+            idempotencyKey: string;
+            changeKind: components["schemas"]["ShotChangeKind"];
+            instruction?: string;
+            visualDesc?: string;
+            motionPrompt?: string;
+            dialogue?: string;
+            subtitleOverlay?: string;
+            durationSec?: number;
+        };
+        PatchCreativeRunShotInput: {
+            expectedRevision: number;
+            changeKind?: components["schemas"]["ShotChangeKind"];
+            visualDesc?: string;
+            motionPrompt?: string;
+            dialogue?: string;
+            subtitleOverlay?: string;
+            durationSec?: number;
+            locked?: boolean;
+            evidenceIds?: string[];
+        };
+        CreativeStep: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            nodeId: string;
+            shotId: string;
+            revision: number;
+            step: components["schemas"]["CreativeStepName"];
+            attempt: number;
+            status: components["schemas"]["CreativeStepStatus"];
+            jobId: string | null;
+            enqueueState: components["schemas"]["CreativeEnqueueState"];
+            inputSummary: {
+                [key: string]: unknown;
+            } | null;
+            output: {
+                [key: string]: unknown;
+            } | null;
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreativeBudgetEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            stepId: string | null;
+            jobId: string | null;
+            /** @enum {string} */
+            entryType: "RESERVE" | "SETTLE" | "RELEASE";
+            /** @enum {string} */
+            status: "KNOWN" | "UNKNOWN";
+            amountCents: number | null;
+            currency: string;
+            providerId: string | null;
+            modelId: string | null;
+            units: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreativeBudgetSummary: {
+            capCents: number | null;
+            reservedCents: number;
+            settledCents: number;
+            remainingCents: number | null;
+            currency: string;
+            /** @enum {string} */
+            pricingStatus: "KNOWN" | "UNKNOWN";
+            entries: components["schemas"]["CreativeBudgetEntry"][];
+        };
+        CreativeReviewIssue: {
+            code: string;
+            /** @enum {string} */
+            category: "PRODUCT_COLOR" | "PRODUCT_SHAPE" | "CHARACTER_CONTINUITY" | "SCENE_MATCH" | "VISIBLE_COPY" | "VISUAL_ARTIFACT" | "REVIEW_UNAVAILABLE";
+            /** @enum {string} */
+            severity: "error" | "warning";
+            message: string;
+            field?: string;
+        };
+        VisualReviewModelOutput: {
+            verdict: components["schemas"]["ReviewVerdict"];
+            confidence: number;
+            issues: components["schemas"]["CreativeReviewIssue"][];
+            evidence: string[];
+            suggestedFix?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        CreativeReview: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            shotId: string;
+            revision: number;
+            stage: components["schemas"]["ReviewStage"];
+            verdict: components["schemas"]["ReviewVerdict"];
+            confidence: number;
+            issues: components["schemas"]["CreativeReviewIssue"][];
+            evidence: string[];
+            suggestedFix: {
+                [key: string]: unknown;
+            } | null;
+            sampledTimestampsSec: number[];
+            reviewerModelId: string | null;
+            sourceJobId: string | null;
+            assetHash: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ContextBudgetAudit: {
+            contextVersion: string;
+            modelId: string;
+            inputBudget: number;
+            estimatedTokens: number;
+            /** @enum {string} */
+            countingMethod: "exact" | "estimated";
+            includedIds: string[];
+            droppedIds: string[];
+            reason: string[];
+            visionTokens: number;
+            imageCount: number;
+            textOnlyDowngraded: boolean;
+            summaryVersionHashes: {
+                [key: string]: string;
+            };
+        };
+        CreativeRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            versionId: string;
+            branchId: string;
+            threadId: string;
+            snapshotRevision: number;
+            status: components["schemas"]["CreativeRunStatus"];
+            pauseReason: string | null;
+            pendingAction: {
+                [key: string]: unknown;
+            } | null;
+            snapshot: components["schemas"]["CreativeSnapshot"];
+            state: {
+                [key: string]: unknown;
+            };
+            steps: components["schemas"]["CreativeStep"][];
+            reviews: components["schemas"]["CreativeReview"][];
+            budget: components["schemas"]["CreativeBudgetSummary"];
+            contextAudits: components["schemas"]["ContextBudgetAudit"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CreativeRunList: {
+            items: components["schemas"]["CreativeRun"][];
+        };
+        KnowledgeDocumentChunk: {
+            id: string;
+            /** Format: uuid */
+            documentId: string;
+            version: number;
+            chunkIndex: number;
+            sectionTitle: string | null;
+            startOffset: number;
+            endOffset: number;
+            text: string;
+            contentHash: string;
+            status: components["schemas"]["KnowledgeDocumentStatus"];
+        };
+        KnowledgeDocument: {
+            /** Format: uuid */
+            id: string;
+            projectId: string | null;
+            productId: string | null;
+            brandId: string | null;
+            platform: string | null;
+            category: components["schemas"]["KnowledgeCategory"];
+            version: number;
+            sourceTitle: string;
+            rawText: string;
+            contentHash: string;
+            priority: number;
+            /** Format: date-time */
+            effectiveAt: string;
+            status: components["schemas"]["KnowledgeDocumentStatus"];
+            /** @enum {string} */
+            indexStatus: "PENDING" | "INDEXED" | "DEGRADED" | "FAILED";
+            indexError: string | null;
+            supersedesDocumentId: string | null;
+            chunks?: components["schemas"]["KnowledgeDocumentChunk"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        KnowledgeDocumentList: {
+            items: components["schemas"]["KnowledgeDocument"][];
+        };
+        CreateKnowledgeDocumentInput: {
+            sourceTitle: string;
+            category: components["schemas"]["KnowledgeCategory"];
+            rawText: string;
+            productId?: string | null;
+            brandId?: string | null;
+            platform?: string | null;
+            /** Format: date-time */
+            effectiveAt?: string;
+            priority?: number;
+            sharedPlatformRule?: boolean;
+            embeddingModel?: {
+                /** Format: uuid */
+                providerId: string;
+                modelId: string;
+            };
+        };
+        UpdateKnowledgeDocumentInput: {
+            sourceTitle?: string;
+            rawText?: string;
+            productId?: string | null;
+            brandId?: string | null;
+            platform?: string | null;
+            status?: components["schemas"]["KnowledgeDocumentStatus"];
+            /** Format: date-time */
+            effectiveAt?: string;
+            embeddingModel?: {
+                /** Format: uuid */
+                providerId: string;
+                modelId: string;
+            };
+        };
+        KnowledgeSearchInput: {
+            query: string;
+            productId?: string | null;
+            brandId?: string | null;
+            platform?: string | null;
+            categories?: components["schemas"]["KnowledgeCategory"][];
+            topK?: number;
+            embeddingModel?: {
+                /** Format: uuid */
+                providerId: string;
+                modelId: string;
+            };
+        };
+        KnowledgeEvidenceHit: {
+            chunkId: string;
+            /** Format: uuid */
+            documentId: string;
+            version: number;
+            category: components["schemas"]["KnowledgeCategory"];
+            sourceTitle: string;
+            productId: string | null;
+            brandId: string | null;
+            platform: string | null;
+            sectionTitle: string | null;
+            startOffset: number;
+            endOffset: number;
+            text: string;
+            status: components["schemas"]["KnowledgeDocumentStatus"];
+            rrfScore: number;
+            bm25Rank: number | null;
+            vectorRank: number | null;
+        };
+        KnowledgeSearchResult: {
+            /** @enum {string} */
+            mode: "HYBRID" | "BM25_ONLY";
+            degraded: boolean;
+            degradedReason: string | null;
+            hits: components["schemas"]["KnowledgeEvidenceHit"][];
         };
         /** @description 四层结构化模特规格：身份内核 / 容貌细节 / 表达层 / 镜头呈现。定妆照 prompt 由该规格确定性编译；维度之间存在互斥约束，判定单源在 packages/ecom-skill。 */
         ModelSpec: {
@@ -3783,6 +4524,9 @@ export interface components {
         DraftBatchId: string;
         DraftMediaId: string;
         DraftCandidateId: string;
+        CreativeRunId: string;
+        KnowledgeDocumentId: string;
+        ShotId: string;
         Cursor: string;
     };
     requestBodies: never;
@@ -4839,6 +5583,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CanvasScript"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCanvasText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Generated text. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasText"];
                 };
             };
             404: components["responses"]["NotFound"];
@@ -7136,6 +7903,413 @@ export interface operations {
                     "image/png": string;
                 };
             };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCreativeRuns: {
+        parameters: {
+            query?: {
+                versionId?: string;
+                branchId?: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Creative runs for the project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRunList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCreativeRunInput"];
+            };
+        };
+        responses: {
+            /** @description Reused existing creative run for idempotency key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            /** @description Creative run created with immutable snapshot. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Full creative run status, steps, reviews, budget and context audits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    confirmCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCreativeRunInput"];
+            };
+        };
+        responses: {
+            /** @description Confirmation or evidence action applied idempotently. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    pauseCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Creative run paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    resumeCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Creative run resumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Creative run cancelled and queued jobs stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    repairCreativeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairCreativeRunInput"];
+            };
+        };
+        responses: {
+            /** @description Targeted shot repair applied or queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    patchCreativeRunShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: components["parameters"]["CreativeRunId"];
+                shotId: components["parameters"]["ShotId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchCreativeRunShotInput"];
+            };
+        };
+        responses: {
+            /** @description Shot edited and revision incremented. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeRun"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listKnowledgeDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Knowledge documents in project scope plus shared platform rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createKnowledgeDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKnowledgeDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description Knowledge document ingested and indexed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocument"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getKnowledgeDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["KnowledgeDocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Knowledge document with chunks and source offsets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocument"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateKnowledgeDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["KnowledgeDocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKnowledgeDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description Document versioned or status updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocument"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    searchKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSearchInput"];
+            };
+        };
+        responses: {
+            /** @description Hybrid BM25 + vector RRF search result with degradation notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSearchResult"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reindexKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRef"];
+            };
+        };
+        responses: {
+            /** @description Rebuilt embeddings for active chunks in the project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reindexedChunks: number;
+                        modelId: string;
+                        dimensions: number;
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
             404: components["responses"]["NotFound"];
         };
     };

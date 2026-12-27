@@ -1,6 +1,7 @@
-import { App, Button, Input, Modal, Segmented, Select, Switch } from "antd";
+import { App, Button, Dropdown, Input, Modal, Segmented, Select, Switch, Tag } from "antd";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   CheckCircle2,
@@ -15,12 +16,22 @@ import {
   Trash2,
   Unlock,
   Upload,
+  WandSparkles,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
 import { useModels } from "../../api/hooks/useModels";
 import { useProviders } from "../../api/hooks/useProviders";
+import { suggestion, type Plan } from "../ads/delivery";
+import {
+  HOOK_STYLE_PRESETS,
+  createHookVariant,
+  getHookStyleSpec,
+  resolveMasterVersion,
+  syncMasterBodyToLockedVariants,
+  syncTvcStateToCanvasGraph,
+} from "./adFlowEngine";
 import { canvasModels, getShotNode, useCanvasRunner } from "./canvasRunner";
 import { useUploadAsset } from "../../api/hooks/useAssets";
 import {
@@ -30,13 +41,15 @@ import {
   aiPlanFullTvc,
   aiRewriteShotsByInstruction,
   checkTvcCompliance,
-  cloneTvcAbCut,
   listFrameMediaCandidates,
   resolveFrameUrl,
   shotLabel,
   totalTvcDuration,
+  versionSpecs,
   type CameraStyle,
+  type DraftSource,
   type FrameMediaCandidate,
+  type HookStyleId,
   type ProjectTvcState,
   type TvcShot,
   type TvcVersion,
@@ -46,15 +59,31 @@ import styles from "./tvcWorkbench.module.css";
 interface TvcShotsStageProps {
   detail: ProjectDetail;
   state: ProjectTvcState;
+  reviewPlan?: Plan;
   onChange: (next: ProjectTvcState) => void;
   onProceedToSynthesis: () => void;
+  onBackToBrief?: () => void;
+  onOpenRunPanel?: () => void;
+  onInspectEvidence?: (chunkId: string) => void;
 }
+
+const DRAFT_SOURCE_BADGE: Record<DraftSource, { label: string; color: string }> = {
+  AI_RUN: { label: "AI 编排", color: "blue" },
+  AI_SCRIPT: { label: "AI 脚本", color: "geekblue" },
+  TEMPLATE: { label: "模板草稿", color: "default" },
+  HOOK_TEMPLATE: { label: "Hook 模板草稿", color: "purple" },
+  REVIEW_TEMPLATE: { label: "复盘草稿", color: "orange" },
+};
 
 export function TvcShotsStage({
   detail,
   state,
+  reviewPlan,
   onChange,
   onProceedToSynthesis,
+  onBackToBrief,
+  onOpenRunPanel,
+  onInspectEvidence,
 }: TvcShotsStageProps) {
   const { notification, modal } = App.useApp();
   const modelsQuery = useModels();
@@ -92,19 +121,40 @@ export function TvcShotsStage({
   const totalSec = totalTvcDuration(activeVersion.shots);
 
   const updateActiveVersion = (updater: (v: TvcVersion) => TvcVersion) => {
-    onChange({
+    const nextState: ProjectTvcState = {
       ...state,
       versions: state.versions.map((v) =>
         v.id === activeVersion.id ? { ...updater(v), updatedAt: new Date().toISOString() } : v,
       ),
-    });
+    };
+    onChange(syncMasterBodyToLockedVariants(nextState));
   };
 
   const updateShot = (shotId: string, patch: Partial<TvcShot>) => {
-    const reset = patch.frame || patch.durationSec || patch.videoModel ? { videoStatus: "IDLE" as const, videoUrl: undefined, videoProgress: 0 } : {};
+    const impactsVideo = Boolean(
+      patch.frame || patch.durationSec || patch.videoModel || patch.motionPrompt !== undefined || patch.visualDesc !== undefined,
+    );
+    const contentEdited = Boolean(
+      impactsVideo || patch.dialogue !== undefined || patch.subtitleOverlay !== undefined || patch.cameraStyle !== undefined,
+    );
     updateActiveVersion((v) => ({
       ...v,
-      shots: v.shots.map((shot) => (shot.id === shotId ? { ...shot, ...reset, ...patch } : shot)),
+      shots: v.shots.map((shot) => {
+        if (shot.id !== shotId) return shot;
+        const resetVideo = patch.frame || patch.durationSec || patch.videoModel
+          ? { videoStatus: "IDLE" as const, videoUrl: undefined, videoProgress: 0, staleVideo: Boolean(shot.videoUrl) }
+          : impactsVideo && shot.videoUrl
+            ? { staleVideo: true }
+            : {};
+        const detachLink = patch.locked === false ? { reusedFromShotId: undefined } : {};
+        return {
+          ...shot,
+          ...resetVideo,
+          ...patch,
+          ...detachLink,
+          revision: contentEdited ? (shot.revision ?? 1) + 1 : shot.revision ?? 1,
+        };
+      }),
     }));
   };
 
@@ -136,18 +186,20 @@ export function TvcShotsStage({
     const removedNodeIds = new Set(
       state.graphNodes.filter((n) => n.shotId === shotId).map((n) => n.id),
     );
-    onChange({
-      ...state,
-      graphNodes: state.graphNodes.filter((n) => n.shotId !== shotId),
-      graphEdges: state.graphEdges.filter(
-        (e) => !removedNodeIds.has(e.fromNodeId) && !removedNodeIds.has(e.toNodeId),
-      ),
-      versions: state.versions.map((v) =>
-        v.id === activeVersion.id
-          ? { ...v, shots: v.shots.filter((s) => s.id !== shotId), updatedAt: new Date().toISOString() }
-          : v,
-      ),
-    });
+    onChange(
+      syncMasterBodyToLockedVariants({
+        ...state,
+        graphNodes: state.graphNodes.filter((n) => n.shotId !== shotId),
+        graphEdges: state.graphEdges.filter(
+          (e) => !removedNodeIds.has(e.fromNodeId) && !removedNodeIds.has(e.toNodeId),
+        ),
+        versions: state.versions.map((v) =>
+          v.id === activeVersion.id
+            ? { ...v, shots: v.shots.filter((s) => s.id !== shotId), updatedAt: new Date().toISOString() }
+            : v,
+        ),
+      }),
+    );
   };
 
   const handleAiRewrite = (instruction: string) => {
@@ -172,10 +224,17 @@ export function TvcShotsStage({
 
   const batchGenerateFrames = () => {
     const pending = activeVersion.shots.filter((shot) => !shot.locked);
-    if (!pending.length) return;
+    const skippedCount = activeVersion.shots.length - pending.length;
+    if (!pending.length) {
+      notification.info({ title: "当前版本的镜头均为锁定复用状态，无需重复生图" });
+      return;
+    }
     modal.confirm({
-      title: "生成 " + pending.length + " 张画面",
-      content: "将逐镜调用所选生图模型，服务商可能按次计费。已有画面会重新生成。",
+      title: `生成 ${pending.length} 张未锁定画面`,
+      content:
+        skippedCount > 0
+          ? `本次将调用生图模型 ${pending.length} 次，自动跳过 ${skippedCount} 个复用/锁定镜头（零重复计费）。`
+          : `本次将逐镜调用所选生图模型 ${pending.length} 次，服务商可能按次计费。已有画面会重新生成。`,
       okText: "确认生成", cancelText: "取消",
       onOk: async () => {
         for (const shot of pending) {
@@ -185,14 +244,43 @@ export function TvcShotsStage({
     });
   };
 
-  const handleCloneAb = () => {
-    const cloned = cloneTvcAbCut(activeVersion, state.versions.length);
-    onChange({
+  const activeMaster = resolveMasterVersion(state, activeVersion.id);
+
+  const handleCreateHookVariant = (hookStyle?: HookStyleId, reviewNote?: string) => {
+    if (activeMaster.shots.length === 0) {
+      notification.warning({ title: "请先为主版生成分镜后再裂变 Hook 变体" });
+      return;
+    }
+    const usedStyles = new Set(
+      state.versions.filter((v) => v.parentVersionId === activeMaster.id).map((v) => v.hookStyle),
+    );
+    const pickedStyle =
+      hookStyle ??
+      HOOK_STYLE_PRESETS.find((item) => !usedStyles.has(item.id))?.id ??
+      HOOK_STYLE_PRESETS[state.versions.length % HOOK_STYLE_PRESETS.length]!.id;
+
+    const cloned = createHookVariant({
+      state,
+      master: activeMaster,
+      detail,
+      hookStyle: pickedStyle,
+      reviewNote,
+      index: state.versions.length,
+    });
+    const nextState: ProjectTvcState = {
       ...state,
+      canvasClearedByUser: false,
       activeVersionId: cloned.id,
       versions: [...state.versions, cloned],
+    };
+    onChange(
+      nextState.graphNodes.length > 0
+        ? syncTvcStateToCanvasGraph(nextState, detail, "append", { models })
+        : nextState,
+    );
+    notification.success({
+      title: `已创建「${cloned.name}」，镜头 2 及以后锁定复用主版（零重复计费）`,
     });
-    notification.success({ title: `已创建「${cloned.name}」，镜头 2 及以后默认复用` });
   };
 
   const handleUploadLocal = async (file: File) => {
@@ -231,24 +319,46 @@ export function TvcShotsStage({
   return (
     <div className={styles.wrap}>
       <div className={styles.topBar}>
-        <div className={styles.versionTabs} role="tablist" aria-label="视频版本">
-          {state.versions.map((version) => (
-            <button
-              key={version.id}
-              type="button"
-              role="tab"
-              aria-selected={version.id === activeVersion.id}
-              className={styles.versionTab}
-              data-active={version.id === activeVersion.id}
-              onClick={() => onChange({ ...state, activeVersionId: version.id })}
+        <div className={styles.row} style={{ gap: 8 }}>
+          {onBackToBrief ? (
+            <Button size="small" icon={<ArrowLeft size={13} />} onClick={onBackToBrief}>
+              返回策划
+            </Button>
+          ) : null}
+          <Dropdown
+            menu={{
+              items: HOOK_STYLE_PRESETS.map((preset) => ({
+                key: preset.id,
+                label: `${preset.name}（${preset.tagline}）`,
+                onClick: () => handleCreateHookVariant(preset.id),
+              })),
+            }}
+          >
+            <Button size="small" icon={<Copy size={13} />} onClick={() => handleCreateHookVariant()}>
+              + 裂变新 Hook
+            </Button>
+          </Dropdown>
+          {reviewPlan ? (
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              icon={<WandSparkles size={12} />}
+              onClick={() =>
+                handleCreateHookVariant(
+                  "result-first",
+                  reviewPlan.note?.trim() || (reviewPlan.report ? suggestion(reviewPlan.report) : "优化开场画面提升点击率"),
+                )
+              }
             >
-              <span className={styles.dot} data-tone="accent" aria-hidden />
-              <span>{version.name}</span>
-            </button>
-          ))}
-          <Button size="small" icon={<Copy size={13} />} onClick={handleCloneAb}>
-            派生对照版
-          </Button>
+              按复盘建议裂变新 Hook 镜头 1
+            </Button>
+          ) : null}
+          {onOpenRunPanel ? (
+            <Button size="small" icon={<Sparkles size={12} />} onClick={onOpenRunPanel}>
+              自动编排 / 视觉复检
+            </Button>
+          ) : null}
         </div>
 
         <div className={styles.actions}>
@@ -276,6 +386,74 @@ export function TvcShotsStage({
           </Button>
         </div>
       </div>
+
+      {/* Hook 变体对比条 */}
+      <section className={styles.panel} style={{ gap: 10 }} aria-label="Hook 变体对比">
+        <div className={styles.panelHead}>
+          <div>
+            <h2 className={styles.panelTitle}>Hook 版本矩阵（共 {state.versions.length} 版）</h2>
+            <p className={styles.panelSub}>
+              点击卡片切换版本；Hook 子变体默认仅改镜头 1，中后段与主版实时同步、不重复计费。
+            </p>
+          </div>
+          <span className={styles.pill}>
+            {versionSpecs(state, activeVersion).platform} · {versionSpecs(state, activeVersion).aspectRatio}
+          </span>
+        </div>
+
+        <div className={styles.hookStrip} role="tablist" aria-label="视频版本">
+          {state.versions.map((version) => {
+            const firstShot = version.shots[0];
+            const firstThumb = firstShot
+              ? resolveFrameUrl(firstShot.frame, detail, state.characters, models)
+              : undefined;
+            const readyFrames = version.shots.filter((s) => s.frame.status === "READY").length;
+            const reusedCount = version.shots.filter((s) => s.locked && s.reusedFromShotId).length;
+            const sourceMeta = version.draftSource ? DRAFT_SOURCE_BADGE[version.draftSource] : null;
+            const vSpecs = versionSpecs(state, version);
+            const hookMeta = version.hookStyle ? getHookStyleSpec(version.hookStyle) : null;
+            const isActive = version.id === activeVersion.id;
+            return (
+              <button
+                key={version.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={styles.hookCard}
+                data-active={isActive}
+                onClick={() => onChange({ ...state, activeVersionId: version.id })}
+              >
+                <div className={styles.hookThumb}>
+                  {firstThumb ? <img src={firstThumb} alt={version.name} /> : <ImageIcon size={16} aria-hidden />}
+                </div>
+                <div className={styles.colStack} style={{ gap: 4 }}>
+                  <div className={styles.row} style={{ gap: 5 }}>
+                    <strong style={{ fontSize: 12 }}>{version.name}</strong>
+                    {version.isMaster ? (
+                      <Tag color="cyan" style={{ margin: 0, fontSize: 10, lineHeight: "16px" }}>主版</Tag>
+                    ) : hookMeta ? (
+                      <Tag color="purple" style={{ margin: 0, fontSize: 10, lineHeight: "16px" }}>{hookMeta.badge}</Tag>
+                    ) : null}
+                    {sourceMeta ? (
+                      <Tag color={sourceMeta.color} style={{ margin: 0, fontSize: 10, lineHeight: "16px" }}>
+                        {sourceMeta.label}
+                      </Tag>
+                    ) : null}
+                  </div>
+                  <div className={styles.hookLine}>
+                    {firstShot ? (firstShot.dialogue || firstShot.subtitleOverlay || firstShot.visualDesc) : "暂无分镜"}
+                  </div>
+                  <div className={styles.row} style={{ gap: 6, fontSize: 11, color: "var(--text-3)" }}>
+                    <span>{vSpecs.aspectRatio} · {totalTvcDuration(version.shots)}s</span>
+                    <span>画面 {readyFrames}/{version.shots.length}</span>
+                    {reusedCount > 0 ? <span style={{ color: "var(--success)" }}>复用 {reusedCount} 镜</span> : null}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* AI 一句话改写与合规修复条 */}
       <div className={styles.banner} data-tone="accent">
@@ -345,10 +523,15 @@ export function TvcShotsStage({
         <section className={styles.panel} style={{ alignItems: "center", textAlign: "center", padding: "36px 24px" }}>
           <h3 className={styles.panelTitle}>当前画布还没有镜头</h3>
           <p className={styles.panelSub}>
-            新建项目默认是空白画布。你可以在这里直接添加第一个镜头，或套用四镜头模板并同步到节点画布。
+            推荐回到「广告策划」选品与广告片型一键生成分镜与 Hook 矩阵，也可直接在这里套用四镜头模板或手动添加。
           </p>
           <div className={styles.actions} style={{ marginTop: 8 }}>
-            <Button type="primary" icon={<Sparkles size={14} />} onClick={handleAiGenerateStarter}>
+            {onBackToBrief ? (
+              <Button type="primary" icon={<WandSparkles size={14} />} onClick={onBackToBrief}>
+                去广告策划选片型（推荐）
+              </Button>
+            ) : null}
+            <Button type={onBackToBrief ? "default" : "primary"} icon={<Sparkles size={14} />} onClick={handleAiGenerateStarter}>
               套用四镜头模板
             </Button>
             <Button icon={<Plus size={14} />} onClick={addShot}>
@@ -374,13 +557,32 @@ export function TvcShotsStage({
               <div className={styles.panelHead}>
                 <div className={styles.row}>
                   <span className={styles.sceneCode}>{label}</span>
+                  <span className={styles.pill}>v{shot.revision ?? 1}</span>
                   <span className={styles.pill}>
                     {start}–{end}s
                   </span>
                   <span className={styles.pill}>{shot.cameraStyle}</span>
                   {shot.locked ? (
                     <span className={styles.pill} data-tone="accent">
-                      <Lock size={10} aria-hidden /> 复用主版本
+                      <Lock size={10} aria-hidden />{" "}
+                      {shot.reusedFromShotId
+                        ? (() => {
+                            const masterIdx = activeMaster.shots.findIndex((s) => s.id === shot.reusedFromShotId);
+                            return masterIdx >= 0
+                              ? `同步复用主版镜头 #${masterIdx + 1} · 零重复计费`
+                              : "复用主版本 · 零重复计费";
+                          })()
+                        : "已锁定"}
+                    </span>
+                  ) : null}
+                  {shot.reviewRequired ? (
+                    <span className={styles.pill} data-tone="danger">
+                      <ShieldAlert size={10} aria-hidden /> 资料已撤回·待复核
+                    </span>
+                  ) : null}
+                  {shot.staleVideo ? (
+                    <span className={styles.pill} data-tone="warning">
+                      下游视频已过期
                     </span>
                   ) : null}
                 </div>
@@ -562,9 +764,26 @@ export function TvcShotsStage({
                     />
                   </label>
 
+                  {shot.evidenceIds && shot.evidenceIds.length > 0 ? (
+                    <div className={styles.row} style={{ flexWrap: "wrap", gap: 6 }}>
+                      <span className={styles.fieldLabel}>引用证据：</span>
+                      {shot.evidenceIds.map((chunkId) => (
+                        <Button
+                          key={chunkId}
+                          size="small"
+                          type="link"
+                          style={{ padding: 0, height: "auto", fontSize: 12 }}
+                          onClick={() => onInspectEvidence?.(chunkId)}
+                        >
+                          查看来源 [{chunkId.slice(0, 12)}]
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+
                   <details style={{ fontSize: 11, color: "var(--text-3)" }}>
                     <summary style={{ cursor: "pointer", userSelect: "none" }}>
-                      展开微调镜头风格与 AI 画面提示词
+                      展开微调镜头风格、运镜与 AI 画面提示词
                     </summary>
                     <div className={styles.colStack} style={{ gap: 8, paddingTop: 8 }}>
                       <Select<CameraStyle>
@@ -574,6 +793,14 @@ export function TvcShotsStage({
                         value={shot.cameraStyle}
                         options={CAMERA_STYLES.map((v) => ({ value: v, label: v }))}
                         onChange={(cameraStyle) => updateShot(shot.id, { cameraStyle })}
+                      />
+                      <Input
+                        size="small"
+                        aria-label={`${label} 运镜描述`}
+                        disabled={Boolean(shot.locked)}
+                        value={shot.motionPrompt ?? ""}
+                        placeholder="编辑运镜动作（仅重做视频，不重画首帧）"
+                        onChange={(event) => updateShot(shot.id, { motionPrompt: event.target.value })}
                       />
                       <Input.TextArea
                         rows={2}

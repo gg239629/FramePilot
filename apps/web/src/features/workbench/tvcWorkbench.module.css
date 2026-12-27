@@ -1042,3 +1042,231 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Stage 1: E-commerce Ad Brief */
+.adBriefLayout {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.refThumbGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.refThumbBtn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1.5px solid var(--line-1);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  background: var(--bg-0);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.refThumbBtn:hover {
+  border-color: var(--line-2);
+}
+
+.refThumbBtn[data-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.refThumbBtn img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+}
+
+.refThumbCheck {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.refThumbLabel {
+  padding: 4px 6px;
+  font-size: 10px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--bg-1);
+}
+
+.archetypeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.archetypeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.archetypeCard:hover {
+  border-color: var(--line-2);
+}
+
+.archetypeCard[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.archetypeName {
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.archetypeTagline {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.specRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.modelConfigBar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+}
+
+.briefFooterActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+/* Stage 2: Hook Variant Strip */
+.hookStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.hookCard {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.hookCard:hover {
+  border-color: var(--line-2);
+}
+
+.hookCard[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+.hookThumb {
+  width: 52px;
+  height: 68px;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  background: var(--bg-0);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  border: 1px solid var(--line-1);
+}
+
+.hookThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hookLine {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Stage 3: Multi-version A/B Delivery Pack */
+.deliveryPackGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+
+.deliveryPackCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+
+.deliveryClipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: var(--radius-s);
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+}
+
+@media (max-width: 1080px) {
+  .adBriefLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modelConfigBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
