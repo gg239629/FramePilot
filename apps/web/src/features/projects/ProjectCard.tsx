@@ -5,6 +5,7 @@ import { Archive, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 
 import type { Project } from "../../api/adapters/projectDetail";
 import { assetPreviewUrl, outputPreviewUrl } from "../../lib/assetUrl";
+import { formatDateTime, relativeTime } from "../../lib/format";
 import styles from "./ProjectCard.module.css";
 
 function coverMedia(cover: Project["cover"]) {
@@ -26,11 +27,12 @@ function coverMedia(cover: Project["cover"]) {
 
 interface ProjectCardProps {
   project: Project;
+  listView?: boolean;
   onArchiveChange?: (archived: boolean) => void;
   onDeleteRequest?: () => void;
 }
 
-export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: ProjectCardProps) {
+export function ProjectCard({ project, listView = false, onArchiveChange, onDeleteRequest }: ProjectCardProps) {
   const media = coverMedia(project.cover);
   const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(() => new Set());
   const markBroken = (url: string) => {
@@ -57,7 +59,7 @@ export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: Proje
   ];
 
   return (
-    <article className={styles.card}>
+    <article className={styles.card} data-list={listView}>
       <div className={styles.cover}>
         <Link to={`/projects/${project.id}`} className={styles.coverLink} aria-hidden tabIndex={-1} />
         {heroUrl ? (
@@ -71,7 +73,7 @@ export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: Proje
           />
         ) : (
           <span className={styles.coverMark} aria-hidden>
-            {project.name.slice(0, 1)}
+            {Array.from(project.name)[0]}
           </span>
         )}
         {originalUrl ? (
@@ -130,8 +132,11 @@ export function ProjectCard({ project, onArchiveChange, onDeleteRequest }: Proje
       </div>
       <Link to={`/projects/${project.id}`} className={styles.bodyLink}>
         <div className={styles.body}>
-        {project.category ? <p className={styles.category}>{project.category}</p> : null}
-        <h2 className={styles.name}>{project.name}</h2>
+          <h2 className={styles.name} title={project.name}>{project.name}</h2>
+          <div className={styles.meta}>
+            {project.category && <span className={styles.category}>{project.category}</span>}
+            <time dateTime={project.updatedAt} title={formatDateTime(project.updatedAt)}>{relativeTime(project.updatedAt)}更新</time>
+          </div>
         </div>
       </Link>
     </article>

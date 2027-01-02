@@ -67,10 +67,36 @@ try {
   rmSync(dataDir, { recursive: true, force: true });
   mock = createServer(async (request, response) => {
     const body = await readBody(request);
+    if (request.url === "/v1/videos" && request.method === "POST") {
+      const input = JSON.parse(body.toString("utf8"));
+      assert.equal(input.model, "muse-video");
+      assert.equal(input.aspect_ratio, "9:16");
+      assert.equal(input.duration, 20);
+      assert.equal(input.images.length, 2);
+      assert.match(input.prompt, /@Image1.*@Image2/);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ id: "muse-task", status: "queued" }));
+      return;
+    }
+    if (request.url === "/v1/videos/muse-task") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ status: "completed" }));
+      return;
+    }
+    if (request.url === "/v1/videos/muse-task/content") {
+      assert.equal(request.headers.authorization, "Bearer mock-key");
+      response.writeHead(200, { "content-type": "video/mp4" });
+      response.end(Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex"));
+      return;
+    }
     if (request.url === "/v1/chat/completions") {
       const requestBody = JSON.parse(body.toString("utf8"));
       const requestText = body.toString("utf8");
       if (requestText.includes("canvas_text")) {
+        if (requestText.includes("图片里的杯子是什么颜色")) {
+          assert.ok(requestText.includes("data:image/"), "看图问答必须发送实际图片");
+          assert.ok(!requestText.includes("改写要求"));
+        }
         const result = requestText.includes("编排创作节点")
           ? { text: "通勤广告", nodes: [
             { kind: "prompt", prompt: "通勤时光", inputs: [], durationSec: 5 },
@@ -274,7 +300,8 @@ try {
     ECOMGEN_QUEUE_NAME: `ecomgen-e2e-${Date.now()}`,
     PORT: String(apiPort),
     HOST: "127.0.0.1",
-    WORKER_CONCURRENCY: "1"
+    WORKER_CONCURRENCY: "1",
+    ECOMGEN_VIDEO_POLL_INTERVAL_MS: "100"
   };
   children.push(start("apps/api/dist/server.js", environment));
   await waitFor(async () => (await fetch(`http://127.0.0.1:${apiPort}/health`)).ok);
@@ -290,6 +317,7 @@ try {
     apiKey: "mock-key",
     models: [
       { id: "mock-reasoner", supportsVision: true, supportsThinking: true, supportsTools: true, supportsStructuredOutput: true, imageApiKind: null },
+      { id: "muse-video", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: null, videoProtocol: "muse" },
       { id: "mock-text", supportsVision: false, supportsThinking: true, supportsTools: true, supportsStructuredOutput: true, imageApiKind: null },
       { id: "mock-image", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: "openai_images" },
       { id: "sam-3", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: null, segmentationProtocol: "fal" },
@@ -351,7 +379,25 @@ try {
   form.append("role", "PRODUCT_TRUTH");
   form.append("file", new Blob([Buffer.from(onePixelPng, "base64")], { type: "image/png" }), "cup.png");
   const assetResponse = await fetch(`${base}/projects/${project.id}/assets`, { method: "POST", body: form });
-  assert.equal(assetResponse.status, 200, await assetResponse.text());
+  if (!assetResponse.ok) throw new Error(await assetResponse.text());
+  const canvasAsset = await assetResponse.json();
+  const museVideo = await requestJson(`${base}/projects/${project.id}/canvas-jobs`, "POST", {
+    kind: "video", prompt: "向前走", platform: "抖音", ratio: "9:16", duration: 20,
+    providerId: provider.id, modelId: "muse-video", runId: randomUUID(),
+    source: { kind: "asset", id: canvasAsset.id }, lastFrame: { kind: "asset", id: canvasAsset.id },
+  });
+  const museResult = await waitJob(base, museVideo.id);
+  assert.equal(museResult.status, "SUCCEEDED", JSON.stringify(museResult.error));
+  const question = {
+    kind: "text", prompt: "图片里的杯子是什么颜色", platform: "抖音", ratio: "9:16", duration: 15,
+    providerId: provider.id, modelId: "mock-text", runId: randomUUID(),
+    references: [{ kind: "asset", id: canvasAsset.id, role: "product", description: "杯子" }],
+  };
+  const canvasUrl = `${base}/projects/${project.id}/canvas-jobs`;
+  const rejected = await fetch(canvasUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(question) });
+  assert.equal(rejected.status, 422);
+  const visionJob = await requestJson(canvasUrl, "POST", { ...question, modelId: "mock-reasoner" });
+  assert.equal((await waitJob(base, visionJob.id)).status, "SUCCEEDED");
   const referenceForm = new FormData();
   referenceForm.append("role", "STYLE_REFERENCE");
   referenceForm.append("file", new Blob([Buffer.from(onePixelReferencePng, "base64")], { type: "image/png" }), "reference.png");

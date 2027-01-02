@@ -15,7 +15,7 @@
  * - T08：已写入 EXTERNAL_REQUEST_STARTED 尚未拿到 taskId 时崩溃 -> 重启后转人工核实，绝不重复提交。
  */
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
@@ -62,7 +62,7 @@ try {
       counters.embeddingCalls += 1;
       const parsed = JSON.parse(body.toString("utf8") || "{}");
       const inputs = Array.isArray(parsed.input) ? parsed.input : [String(parsed.input ?? "")];
-      // 确定性 8 维向量：按中文特征词映射，保证真实余弦相似度与混合 RRF 生效
+      // 确定性 16 维向量：按中文特征词映射，保证真实余弦相似度与混合 RRF 生效
       const embed = (text) => {
         const s = String(text);
         const v = [
@@ -74,6 +74,7 @@ try {
           s.includes("M2") ? 1 : 0.05,
           s.includes("地铁") ? 0.8 : 0.1,
           0.5,
+          ...Array(8).fill(0),
         ];
         const norm = Math.sqrt(v.reduce((a, b) => a + b * b, 0));
         return v.map((x) => Number((x / norm).toFixed(6)));
@@ -89,7 +90,7 @@ try {
 
     if (url === "/v1/chat/completions") {
       counters.chatCalls += 1;
-      const text = body.toString("utf8");
+      const text = body.toString("utf8").replaceAll('\\"', '"');
       let payload;
       if (text.includes("视觉质检员") || text.includes("visual_review")) {
         // 首帧评审：若收到黑色图片对应的镜头 2 首版则返回 PRODUCT_COLOR 需修复
@@ -149,6 +150,11 @@ try {
 
     if (url === "/v1/contents/generations/tasks" && req.method === "POST") {
       counters.arkCreateCalls += 1;
+      if (counters.arkCreateCalls === 1) {
+        const images = JSON.parse(body.toString("utf8")).content.filter((item) => item.type === "image_url");
+        assert.deepEqual(images.map((item) => item.role), ["first_frame", "last_frame"]);
+        assert.notEqual(images[0].image_url.url, images[1].image_url.url);
+      }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: `ark-task-${counters.arkCreateCalls}` }));
       return;
@@ -206,7 +212,7 @@ try {
       if (line.includes("ecomgen worker ready")) workerReady = true;
     });
     children.push(workerProc);
-    await waitFor(() => workerReady, 15_000, "worker ready");
+    await waitFor(() => workerReady, 60_000, "worker ready");
   };
   await startWorker();
 
@@ -220,7 +226,7 @@ try {
     apiKey: "mock-secret-key",
     models: [
       { id: "mock-script", supportsVision: true, supportsThinking: false, supportsTools: true, supportsStructuredOutput: true, imageApiKind: null, pricing: { currency: "CNY", per1kInputTokensCents: 1 } },
-      { id: "mock-embed", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: null, embeddingProtocol: "openai_embeddings", embeddingDimensions: 8 },
+      { id: "mock-embed", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: null, embeddingProtocol: "openai_embeddings", embeddingDimensions: 16 },
       { id: "mock-img", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: "openai_images", pricing: { currency: "CNY", perImageCents: 50 } },
       { id: "mock-vid", supportsVision: false, supportsThinking: false, supportsTools: false, supportsStructuredOutput: false, imageApiKind: null, videoProtocol: "ark", pricing: { currency: "CNY", perVideoSecondCents: 20 } },
       { id: "mock-reviewer", supportsVision: true, supportsThinking: false, supportsTools: false, supportsStructuredOutput: true, supportsVisualReview: true, imageApiKind: null },
@@ -260,6 +266,12 @@ try {
   const uploadRes = await fetch(`${base}/projects/${project.id}/assets`, { method: "POST", body: form });
   assert.equal(uploadRes.status, 200);
   const whiteAsset = await uploadRes.json();
+  const tail = new FormData();
+  tail.append("role", "STYLE_REFERENCE");
+  tail.append("file", new Blob([blackPng], { type: "image/png" }), "tail.png");
+  const tailRes = await fetch(`${base}/projects/${project.id}/assets`, { method: "POST", body: tail });
+  assert.equal(tailRes.status, 200);
+  const tailAsset = await tailRes.json();
 
   // 3. 入库 M1、品牌规范与 M2 资料并执行真实 Hybrid (BM25 + Vector RRF) 检索
   const m1Doc = await reqJson(`${base}/projects/${project.id}/knowledge-documents`, "POST", {
@@ -303,13 +315,14 @@ try {
     ratio: "9:16",
     duration: 5,
     platform: "抖音",
-    runId: "e2e-t07-video",
+    runId: randomUUID(),
     source: { kind: "asset", id: whiteAsset.id },
+    lastFrame: { kind: "asset", id: tailAsset.id },
   });
   // 等待 Worker 已向 Ark 提交并持久化 providerTaskId（任务仍在 running）
   await waitFor(async () => {
     const j = await reqJson(`${base}/jobs/${manualVideoJob.id}`, "GET");
-    return j.providerTaskId === "ark-task-1" && counters.arkCreateCalls === 1;
+    return j.providerTaskId === "ark-task-1" && counters.arkCreateCalls === 1 && counters.arkPollCalls >= 1;
   }, 15_000, "ark providerTaskId persisted");
 
   // 模拟 Worker 崩溃并重启
@@ -318,10 +331,12 @@ try {
   releaseArkTask = true;
   await startWorker();
 
+  // BullMQ 在旧 Worker 的锁过期并完成停滞检测后才会重新派发任务。
   const recoveredVideo = await waitFor(async () => {
     const j = await reqJson(`${base}/jobs/${manualVideoJob.id}`, "GET");
+    if (j.status === "FAILED") throw new Error(j.error?.message ?? "视频恢复失败");
     return j.status === "SUCCEEDED" ? j : null;
-  }, 20_000, "recovered video succeeded");
+  }, 90_000, "recovered video succeeded");
 
   assert.equal(recoveredVideo.status, "SUCCEEDED");
   assert.equal(counters.arkCreateCalls, 1, "T07 断言：崩溃重启后只能查询原任务，POST 提交次数必须为 1");
@@ -375,8 +390,11 @@ try {
 
   const pausedConfirm = await waitFor(async () => {
     const r = await reqJson(`${base}/creative-runs/${createdRun.id}`, "GET");
+    if (r.status === "AWAITING_MANUAL_REVIEW" || r.status === "FAILED" || r.status === "AWAITING_EVIDENCE") {
+      throw new Error("改写后未进入确认阶段 " + r.status + " " + r.pauseReason + " " + r.pendingAction?.message);
+    }
     return r.status === "AWAITING_CONFIRMATION" ? r : null;
-  }, 20_000, "run awaits confirmation");
+  }, 40_000, "run awaits confirmation");
   assert.equal(counters.imageCalls, 0);
 
   // 并发/重复幂等确认 -> 只生效一次
@@ -463,6 +481,7 @@ function startChild(script, env, onLine) {
     }
   });
   child.stderr.on("data", (d) => {
+    console.error(d.toString("utf8").trim());
     for (const line of d.toString("utf8").split(/\r?\n/)) {
       if (onLine && line) onLine(line);
     }

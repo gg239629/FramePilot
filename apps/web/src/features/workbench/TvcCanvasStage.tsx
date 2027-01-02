@@ -1,25 +1,25 @@
 import { imageParamSupportFor } from "@ecomgen/contracts";
 import { App, Select } from "antd";
 import {
-  ArrowUp, AudioLines, Clapperboard, Focus, Image as ImageIcon, LayoutGrid,
+  ArrowUp, ArrowLeftRight, AudioLines, Clapperboard, Focus, Image as ImageIcon, LayoutGrid,
   List, Minus, PanelRight, Plus, Settings, Text, Trash2, X,
 } from "lucide-react";
 import {
   useCallback, useEffect, useMemo, useRef, useState,
-  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
 import { useProviders } from "../../api/hooks/useProviders";
 import { API_BASE_URL } from "../../config/env";
 import { CanvasAudio } from "./CanvasAudio";
-import { CanvasLibrary } from "./CanvasLibrary";
+import { CanvasLibrary, type CanvasMedia, type MediaDrop } from "./CanvasLibrary";
 import { syncMasterBodyToLockedVariants, syncTvcStateToCanvasGraph } from "./adFlowEngine";
 import {
   appendPlan, arrangeNodes, canConnect, canvasKinds, columnGap, createFreeNode, expandScript,
-  inputsFor, isImageNode, nodeHeight, nodeWidth, rowGap,
+  inputsFor, isImageNode, nodeHeight, nodeWidth, rowGap, videoFramesFor,
 } from "./canvasGraph";
-import { canvasModels, useCanvasRunner, videoSource } from "./canvasRunner";
+import { canvasModels, useCanvasRunner } from "./canvasRunner";
 import {
   TVC_ASPECT_RATIOS, TVC_TEMPLATE_PRESETS, resolveFrameUrl,
   type CanvasPoint, type ProjectTvcState, type TvcCanvasEdge, type TvcGraphNode, type TvcNodeKind,
@@ -119,9 +119,9 @@ export function TvcCanvasStage({
   zoomRef.current = zoom;
   const panRef = useRef(pan);
   panRef.current = pan;
-  const { run, running: runningStep, commit, plan } = useCanvasRunner(detail, state, onChange);
-
   const choices = canvasModels(providers, detail);
+  const { run, running: runningStep, commit, plan } = useCanvasRunner(detail, state, onChange, choices.video);
+
   const [scriptModel, setScriptModel] = useState("");
   useEffect(() => () => dragCleanupRef.current?.(), []);
   const [assetsOpen, setAssetsOpen] = useState(false);
@@ -129,6 +129,8 @@ export function TvcCanvasStage({
   const [clearOpen, setClearOpen] = useState(false);
   const [editing, setEditing] = useState<string>();
   const [assetTarget, setAssetTarget] = useState<string>();
+  const mediaDrag = useRef<((drop: MediaDrop) => void) | undefined>(undefined);
+  const [dropTarget, setDropTarget] = useState<string>();
   const [selectedEdge, setSelectedEdge] = useState<string>();
   const wireMoved = useRef(false);
   const commitState = useCallback(
@@ -150,7 +152,10 @@ export function TvcCanvasStage({
       const from = latest.graphNodes.find((n) => n.id === fromNodeId);
       const to = latest.graphNodes.find((n) => n.id === toNodeId);
       if (!from || !to || !canConnect(latest, from, to)) {
-        notification.warning({ title: "无法连接", description: "请检查是否形成循环、类型不兼容或视频已有首帧。" });
+        const full = from && to?.kind === "img2vid" && isImageNode(from) && videoFramesFor(latest, to.id).length >= 2;
+        notification.warning({ title: "无法连接", description: full
+          ? "首帧和尾帧已占用，请先移除要替换的图片。"
+          : "请检查节点类型和连线方向，避免循环引用。" });
         return;
       }
       const nextEdge: TvcCanvasEdge = {
@@ -229,12 +234,12 @@ export function TvcCanvasStage({
       dragRef.current = next;
       setDragState(next);
     };
-    const handleUp = () => {
+    const handleUp = (event: PointerEvent) => {
       cleanup();
       const finished = dragRef.current;
       dragRef.current = null;
       setDragState(null);
-      if (finished && finished.moved) {
+      if (finished && finished.moved && event.type !== "pointercancel") {
         const latest = stateRef.current;
         commitState({
           ...latest,
@@ -247,11 +252,13 @@ export function TvcCanvasStage({
     const cleanup = () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
       if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
     dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
   }, [commitState]);
 
   /** 端口拖出连线：松手命中任意目标输入端口或目标节点时自动建立连接。 */
@@ -360,12 +367,19 @@ export function TvcCanvasStage({
     notification.info({ title: "已清空画布，回到空白创作状态" });
   };
 
-  const startDragNode = (event: ReactPointerEvent<HTMLElement>, nodeId: string) => {
+  const startDragNode = (event: ReactPointerEvent<HTMLElement>, node: TvcGraphNode) => {
+    const nodeId = node.id;
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest("button, input, textarea, select, a, audio, video, .ant-select, [data-port='true']")) {
+    if (target.closest("button, input, select, a, audio, video, .ant-select, [data-port='true']")) {
       return;
     }
+    // 未选中的图片可从空白提示区拖动，选中后保留文本编辑与选区操作。
+    if (target instanceof HTMLTextAreaElement) {
+      if (selectedNodeId === nodeId || !isImageNode(node)) return;
+      target.focus();
+    }
+    event.preventDefault();
     event.stopPropagation();
     setSelectedNodeId(nodeId);
     setNodeMenu((prev) => ({ ...prev, open: false }));
@@ -521,13 +535,16 @@ export function TvcCanvasStage({
     }
   }
 
-  function spawn(kind: TvcNodeKind, position?: CanvasPoint, source?: TvcGraphNode, prompt = "") {
-    const pos = position ?? (source ? { x: source.x + columnGap, y: source.y }
-      : { x: (105 - pan.x) / zoom, y: (100 - pan.y) / zoom });
-    const point = { ...pos };
-    while (graphNodes.some((node) => Math.abs(node.x - point.x) < nodeWidth + 30 && Math.abs(node.y - point.y) < nodeHeight + 38)) {
+  function freePosition(position?: CanvasPoint) {
+    const point = position ? { ...position } : { x: (105 - pan.x) / zoom, y: (100 - pan.y) / zoom };
+    while (stateRef.current.graphNodes.some((node) => Math.abs(node.x - point.x) < nodeWidth + 30 && Math.abs(node.y - point.y) < nodeHeight + 38)) {
       point.y += rowGap;
     }
+    return point;
+  }
+
+  function spawn(kind: TvcNodeKind, position?: CanvasPoint, source?: TvcGraphNode, prompt = "") {
+    const point = freePosition(position ?? (source ? { x: source.x + columnGap, y: source.y } : undefined));
     const result = createFreeNode(stateRef.current, detail, kind, point, source, prompt);
     commitState(result.state);
     setNodeMenu({ open: false, screenX: 0, screenY: 0 });
@@ -559,9 +576,15 @@ export function TvcCanvasStage({
     const shot = shotFor(node);
     setEditing(undefined);
     if (node.kind === "prompt") {
-      void run(node.free ? "text" : "script", node, choices.scriptKey(node.model));
+      const vision = node.free && inputsFor(state, node.id).some(isImageNode);
+      const model = vision ? choices.visionKey(node.model) : choices.scriptKey(node.model);
+      if (vision && !model) {
+        notification.warning({ title: "请先选择视觉模型", description: "看图问答需要在推理模型设置中开启「视觉」。" });
+        return;
+      }
+      void run(node.free ? "text" : "script", node, model);
     } else if (node.kind === "img2vid") {
-      void run("video", node, choices.videoKey(node.model), shot, shot && videoSource(state, detail, shot));
+      void run("video", node, choices.videoKey(node.model), shot);
     } else {
       void run("image", node, choices.imageKey(node.model), shot);
     }
@@ -582,19 +605,72 @@ export function TvcCanvasStage({
     setAssetsOpen(true);
   }
 
-  function modelSelect(node: TvcGraphNode) {
+  function mediaDropPoint(event: ReactDragEvent<HTMLDivElement>): MediaDrop | undefined {
+    if (!mediaDrag.current || busy) return;
+    const element = event.target as HTMLElement;
+    if (element.closest("[data-canvas-ui]")) return;
+    const targetId = element.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
+    const target = nodeFor(targetId);
+    if (target && (shotFor(target)?.locked || !["img2vid", "text2img", "prompt"].includes(target.kind))) return;
+    if (target?.kind === "img2vid" && videoFramesFor(state, target.id).length >= 2) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    return {
+      targetId,
+      position: {
+        x: (event.clientX - rect.left - pan.x) / zoom - nodeWidth / 2,
+        y: (event.clientY - rect.top - pan.y) / zoom - nodeHeight / 2,
+      },
+    };
+  }
+
+  function placeMedia(media: CanvasMedia, drop?: MediaDrop) {
+    const latest = stateRef.current;
+    const targetId = drop ? drop.targetId : assetTarget;
+    const target = latest.graphNodes.find((node) => node.id === targetId);
+    const position = target ? freePosition({ x: target.x - columnGap, y: target.y }) : drop?.position ?? freePosition();
+    const result = createFreeNode(latest, detail, "material", position);
+    const material = { ...result.node, ...media, prompt: media.title, status: "READY" as const };
+    const graphEdges = latest.graphEdges.slice();
+    if (target && !canConnect(latest, material, target)) {
+      notification.warning({ title: "无法添加图片，请检查目标节点的引用" });
+      return;
+    }
+    if (target) {
+      graphEdges.push({ id: crypto.randomUUID(), fromNodeId: material.id, toNodeId: target.id });
+    }
+    commitState({ ...latest, graphNodes: [...latest.graphNodes, material], graphEdges });
+    setSelectedNodeId(target?.id ?? material.id);
+    if (!drop) {
+      reveal(target ?? material);
+      setAssetsOpen(false);
+    }
+  }
+
+  function modelSelect(node: TvcGraphNode, vision: boolean) {
     const video = node.kind === "img2vid";
+    if (video && !choices.video.length) {
+      return <button className={styles.videoSetup} title="在模型设置中添加 Muse 或方舟视频模型" onClick={onOpenSettings}>配置视频模型</button>;
+    }
+    if (vision && !choices.vision.length) {
+      return <button className={styles.videoSetup} title="在支持看图的推理模型中开启「视觉」" onClick={onOpenSettings}>配置视觉模型</button>;
+    }
     const text = node.kind === "prompt";
-    const options = text ? choices.script : video ? choices.video : choices.image;
-    const value = text ? choices.scriptKey(node.model) : video ? choices.videoKey(node.model) : choices.imageKey(node.model);
+    const options = vision ? choices.vision : text ? choices.script : video ? choices.video : choices.image;
+    const value = vision ? choices.visionKey(node.model) : text ? choices.scriptKey(node.model) : video ? choices.videoKey(node.model) : choices.imageKey(node.model);
     return <Select aria-label={node.title + (text ? " 文字模型" : video ? " 图生视频模型" : " 文生图模型")}
-      variant="borderless" disabled={busy} value={value} placeholder="选择模型" options={options}
+      variant="borderless" disabled={busy} value={value} placeholder={vision ? "选择视觉模型" : "选择模型"}
+      options={options.map(({ value, label }) => ({ value, label }))}
       labelRender={({ label }) => String(label).split(" / ").at(-1)} popupMatchSelectWidth={260}
-      onChange={(model) => edit(node, { model, imageResolution: text || video ? undefined : "1K" })}/>;
+      onChange={(model) => edit(node, {
+        model, imageResolution: text || video ? undefined : "1K",
+        ...(video && choices.video.find((item) => item.value === model)?.protocol === "ark" && (node.durationSec ?? 5) > 15
+          ? { durationSec: 15 } : {}),
+      })}/>;
   }
 
   function mediaSettings(node: TvcGraphNode) {
     const video = node.kind === "img2vid";
+    const muse = video && choices.video.some((option) => option.value === choices.videoKey(node.model) && option.protocol === "muse");
     const key = choices.imageKey(node.model);
     const model = providers.flatMap((provider) => provider.models.filter((item) => provider.id + "::" + item.id === key))[0];
     const tiers = imageParamSupportFor(model?.id ?? "", model?.imageApiKind ?? null).resolutionTiers;
@@ -603,11 +679,11 @@ export function TvcCanvasStage({
         {TVC_ASPECT_RATIOS.map((value) => <option key={value}>{value}</option>)}
       </select>
       {video ? <>
-        <select aria-label="视频分辨率" value={node.videoResolution ?? "720p"} onChange={(event) => edit(node, { videoResolution: event.target.value as TvcGraphNode["videoResolution"] })}>
+        {!muse && <select aria-label="视频分辨率" value={node.videoResolution ?? "720p"} onChange={(event) => edit(node, { videoResolution: event.target.value as TvcGraphNode["videoResolution"] })}>
           {["480p", "720p", "1080p"].map((value) => <option key={value}>{value}</option>)}
-        </select>
+        </select>}
         <select aria-label="视频时长" value={node.durationSec ?? 5} onChange={(event) => edit(node, { durationSec: Number(event.target.value) })}>
-          {Array.from({ length: 12 }, (_, index) => index + 4).map((value) => <option key={value} value={value}>{value}s</option>)}
+          {Array.from({ length: muse ? 27 : 12 }, (_, index) => index + 4).map((value) => <option key={value} value={value}>{value}s</option>)}
         </select>
       </> : <>
         <select aria-label="图片分辨率" value={node.imageResolution ?? "1K"} onChange={(event) => edit(node, { imageResolution: event.target.value as TvcGraphNode["imageResolution"] })}>
@@ -626,16 +702,43 @@ export function TvcCanvasStage({
     return frame && resolveFrameUrl(frame, detail, state.characters) || node.previewUrl;
   }
 
+  function frameSlots(node: TvcGraphNode, locked: boolean) {
+    const frames = videoFramesFor(state, node.id);
+    const edges = frames.map((frame) => graphEdges.find((edge) => edge.toNodeId === node.id && edge.fromNodeId === frame.id)!);
+    return <div className={styles.frames}>
+      {["首帧", "尾帧"].map((label, index) => {
+        const frame = frames[index];
+        const url = frame && preview(frame);
+        return <div key={label} className={styles.frame} data-filled={Boolean(frame)}>
+          <button disabled={!frame && (locked || index > frames.length)}
+            title={frame ? frame.title : index > frames.length ? "请先添加首帧" : "选择" + label}
+            onClick={() => frame ? reveal(frame) : openAssets(node.id)}>
+            {url ? <img draggable={false} src={url} alt=""/> : !frame && <Plus size={15}/>}
+            {label}
+          </button>
+          {frame && <button aria-label={"移除" + label} disabled={locked} onClick={() => removeEdge(edges[index]!.id)}><X size={13}/></button>}
+        </div>;
+      })}
+      {edges.length === 2 && <button title="交换首尾帧" disabled={locked} onClick={() => {
+        const [first, last] = edges;
+        commitState({ ...state, graphEdges: graphEdges.map((edge) => edge === first ? last! : edge === last ? first! : edge) });
+      }}><ArrowLeftRight size={16}/></button>}
+    </div>;
+  }
+
   function card(node: TvcGraphNode) {
     const rect = layout.rects.get(node.id)!;
     const selected = node.id === selectedNodeId;
-    const inputs = inputsFor(state, node.id);
+    const inputs = inputsFor(state, node.id).filter((input) => node.kind !== "img2vid" || !isImageNode(input));
     const text = node.kind === "prompt";
     const video = node.kind === "img2vid";
     const audio = node.kind === "audio";
     const image = isImageNode(node);
     const plain = text && node.free && !inputs.length;
     const rewrite = text && node.free && inputs.length > 0;
+    const vision = Boolean(rewrite && inputs.some(isImageNode));
+    const instructionLabel = vision ? "看图提问" : "改写要求";
+    const instructionHint = vision ? "想了解图片中的什么？" : "改写要求，留空则润色";
     const url = preview(node);
     const showMedia = url && editing !== node.id && (video || image);
     const Icon = node.kind === "output" ? List : image ? ImageIcon : kinds[node.kind as keyof typeof kinds].icon;
@@ -643,12 +746,13 @@ export function TvcCanvasStage({
     const upstreamText = inputs.map((item) => item.kind === "img2vid" ? shotFor(item)?.dialogue
       : item.script?.shots.map((part) => part.dialogue).join("\n") ?? item.prompt).join("\n");
     return <article key={node.id} className={styles.node} data-node="true" data-node-id={node.id}
-      data-category={node.kind} data-selected={selected} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+      data-category={node.kind} data-selected={selected} data-drop-target={dropTarget === node.id}
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
       onPointerDown={(event) => {
         setSelectedNodeId(node.id);
         setSelectedEdge(undefined);
         setNodeMenu((menu) => ({ ...menu, open: false }));
-        if (!busy) startDragNode(event, node.id);
+        if (!busy) startDragNode(event, node);
       }}>
       <header>
         <Icon size={16}/><h3>{node.title}</h3>
@@ -675,18 +779,18 @@ export function TvcCanvasStage({
         else onOpenSynthesis();
       }}>打开成片与导出</button> : <>
         {showMedia ? <div className={styles.preview}>
-          {video ? <video controls src={url}/> : <img src={url} alt={node.title}/>}
+          {video ? <video controls src={url}/> : <img draggable={false} src={url} alt={node.title}/>}
           {node.kind !== "product" && node.kind !== "cast" && <button onClick={() => setEditing(node.id)}>编辑提示词</button>}
           {(node.imageJobs?.length ?? 0) > 1 && <div className={styles.variants}>
             {node.imageJobs!.map((id, index) => <button key={id} disabled={locked} aria-label={"选择第" + (index + 1) + "张"}
               data-active={url.endsWith(id)} onClick={() => edit(node, { jobId: id, previewUrl: API_BASE_URL + "/files/canvas/" + id })}>
-              <img src={API_BASE_URL + "/files/canvas/" + id} alt=""/>
+              <img draggable={false} src={API_BASE_URL + "/files/canvas/" + id} alt=""/>
             </button>)}
           </div>}
         </div> : <>
-          <textarea aria-label={rewrite && !node.prompt ? "改写要求" : node.title + "内容"} disabled={locked}
+          <textarea aria-label={rewrite && !node.prompt ? instructionLabel : node.title + "内容"} disabled={locked}
             value={rewrite && !node.prompt ? node.instruction ?? "" : node.prompt}
-            placeholder={rewrite && !node.prompt ? "输入改写要求，留空则润色" : text ? "输入文字、剧本或广告文案" : audio ? "输入要朗读的文字" : video ? "描述画面和镜头运动" : "描述想生成的图片"}
+            placeholder={rewrite && !node.prompt ? instructionHint : text ? "输入文字、剧本或广告文案" : audio ? "输入要朗读的文字" : video ? "描述画面和镜头运动" : "描述想生成的图片"}
             onChange={(event) => edit(node, rewrite && !node.prompt
               ? { instruction: event.target.value } : { prompt: event.target.value })}/>
           {node.script && <button onClick={() => {
@@ -694,28 +798,29 @@ export function TvcCanvasStage({
             commitState(next);
             fit(next.graphNodes.filter((item) => item.branchId === next.graphNodes.find((item) => item.id === node.id)?.branchId));
           }}>{node.script.summary} · 展开分镜</button>}
+          {video && frameSlots(node, locked)}
           {inputs.length > 0 && <div className={styles.refs}>
             {inputs.map((input) => {
               const thumb = isImageNode(input) && preview(input);
               const edge = graphEdges.find((item) => item.fromNodeId === input.id && item.toNodeId === node.id)!;
               return <div key={input.id}>
                 <button title={input.prompt} onClick={() => reveal(input)}>
-                  {thumb && <img src={thumb} alt=""/>}
-                  {video && isImageNode(input) ? "首帧 " : "@"}{input.script?.summary || input.prompt || input.title}
+                  {thumb && <img draggable={false} src={thumb} alt=""/>}
+                  @{input.script?.summary || input.prompt || input.title}
                 </button>
                 <button aria-label="断开连线" disabled={locked} onClick={() => removeEdge(edge.id)}><X size={12}/></button>
               </div>;
             })}
           </div>}
-          {rewrite && node.prompt && <input aria-label="改写要求" value={node.instruction ?? ""} disabled={locked}
-            placeholder="改写要求，留空则润色" onChange={(event) => edit(node, { instruction: event.target.value })}/>}
+          {rewrite && node.prompt && <input aria-label={instructionLabel} value={node.instruction ?? ""} disabled={locked}
+            placeholder={instructionHint} onChange={(event) => edit(node, { instruction: event.target.value })}/>}
           {audio ? <CanvasAudio node={node} text={[upstreamText, node.prompt].filter(Boolean).join("\n")} disabled={locked} onChange={(fields) => edit(node, fields)}/>
             : !plain && <fieldset className={styles.controls} disabled={locked}>
-              {(video || image) && <button title={video ? "选择首帧" : "添加参考图"} onClick={() => openAssets(node.id)}><Plus size={16}/></button>}
+              {image && <button title="添加参考图" onClick={() => openAssets(node.id)}><Plus size={16}/></button>}
               {(video || image) && mediaSettings(node)}
-              {modelSelect(node)}
+              {modelSelect(node, vision)}
               {url && <button title="查看结果" onClick={() => setEditing(undefined)}><ImageIcon size={15}/></button>}
-              <button className={styles.go} aria-label={"运行" + node.title} title={text ? "AI 改写" : "生成"} onClick={() => void runNode(node)}>
+              <button className={styles.go} aria-label={"运行" + node.title} title={vision ? "看图回答" : text ? "AI 改写" : "生成"} onClick={() => void runNode(node)}>
                 <ArrowUp size={18}/>
               </button>
             </fieldset>}
@@ -732,6 +837,22 @@ export function TvcCanvasStage({
   return <div className={styles.shell}>
     <div ref={viewportRef} className={styles.canvasViewport} aria-label="视频生成节点画布"
       data-panning={panning} data-connecting={Boolean(wireDraft)}
+      onDragOver={(event) => {
+        const drop = mediaDropPoint(event);
+        setDropTarget(drop?.targetId);
+        if (!drop) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={() => setDropTarget(undefined)}
+      onDrop={(event) => {
+        if (!mediaDrag.current) return;
+        event.preventDefault();
+        const drop = mediaDropPoint(event);
+        if (drop) mediaDrag.current(drop);
+        mediaDrag.current = undefined;
+        setDropTarget(undefined);
+      }}
       style={{ backgroundPosition: pan.x + "px " + pan.y + "px", backgroundSize: 24 * zoom + "px " + 24 * zoom + "px" }}
       onPointerDown={onCanvasPointerDown} onPointerMove={onCanvasPointerMove} onPointerUp={onCanvasPointerUp}
       onPointerCancel={onCanvasPointerUp} onWheel={onCanvasWheel} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
@@ -797,7 +918,7 @@ export function TvcCanvasStage({
           commitState({ ...result.state, brief: { ...state.brief, templateId: template.id, style: template.style,
             targetDurationSec: template.durationSec, aspectRatio: template.aspectRatio },
             graphNodes: result.state.graphNodes.map((item) => item.id === node.id ? node : item) });
-          void run("script", node, agentModel, undefined, undefined, true).then((ok) => {
+          void run("script", node, agentModel, undefined, true).then((ok) => {
             if (ok) fit(stateRef.current.graphNodes);
           });
         }}>{template.name}</button>)}
@@ -844,17 +965,9 @@ export function TvcCanvasStage({
         </button>
       </form>
       {assetsOpen && <CanvasLibrary detail={detail} nodes={graphNodes} onClose={() => setAssetsOpen(false)}
-        onPick={(media) => {
-          const target = nodeFor(assetTarget);
-          const result = spawn("material", target ? { x: target.x - columnGap, y: target.y } : undefined);
-          const material = { ...result.node, ...media, prompt: media.title, status: "READY" as const };
-          const next = { ...result.state, graphNodes: result.state.graphNodes.map((item) => item.id === material.id ? material : item) };
-          commitState(next);
-          if (target) {
-            addEdge(material.id, target.id);
-            reveal(target);
-          }
-          setAssetsOpen(false);
+        onPick={placeMedia} onDrag={(place) => {
+          mediaDrag.current = place;
+          setDropTarget(undefined);
         }}/>}
     </div>
   </div>;

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { EventEnvelope, JobType } from "@ecomgen/contracts";
 
 export const QUEUE_NAME = process.env.ECOMGEN_QUEUE_NAME ?? "ecomgen";
-export type EcomJobKind = "canvas" | "creative_orchestrate" | "creative_review" | "plan" | "copywrite" | "generate" | "export" | "edit_plan" | "edit_generate" | "layer_plan" | "layer_export" | "suite_forge" | "model_cast" | "pattern_extract" | "pattern_forge" | "pattern_derive" | "pattern_variant" | "pattern_tile_check" | "print_pack" | "pattern_draft_generate" | "pattern_draft_edit" | "pattern_draft_cutout" | "pattern_draft_process";
+export type EcomJobKind = "film" | "canvas" | "creative_orchestrate" | "creative_review" | "plan" | "copywrite" | "generate" | "export" | "edit_plan" | "edit_generate" | "layer_plan" | "layer_export" | "suite_forge" | "model_cast" | "pattern_extract" | "pattern_forge" | "pattern_derive" | "pattern_variant" | "pattern_tile_check" | "print_pack" | "pattern_draft_generate" | "pattern_draft_edit" | "pattern_draft_cutout" | "pattern_draft_process";
 export interface EcomJobPayload { jobId: string; kind: EcomJobKind; }
 
 /**
@@ -16,6 +16,7 @@ export interface EcomJobPayload { jobId: string; kind: EcomJobKind; }
  */
 const QUEUE_KIND_BY_JOB_TYPE: Record<Exclude<JobType, "EXPORT">, EcomJobKind> = {
   CANVAS: "canvas",
+  FILM: "film",
   CREATIVE_ORCHESTRATE: "creative_orchestrate",
   CREATIVE_REVIEW: "creative_review",
   PLAN: "plan",
@@ -62,7 +63,7 @@ export async function enqueue(queue: Queue<EcomJobPayload>, payload: EcomJobPayl
   // pattern_draft_process 是本地确定性处理（调色/验缝/重复合成），无外部计费，可以自动重跑。
   // 规划与图层识别耗时分钟级，完整重跑代价高，最多尝试 2 次（失败后自动重跑 1 次）。
   // 套图反推同为纯推理视觉任务、无付费图生图，按 plan 处理：最多尝试 2 次。
-  const attempts = payload.kind === "canvas" || payload.kind === "creative_review" || payload.kind === "generate" || payload.kind === "edit_generate" || payload.kind === "layer_export" || payload.kind === "model_cast" || payload.kind === "pattern_extract" || payload.kind === "pattern_forge" || payload.kind === "pattern_variant" || payload.kind === "pattern_draft_generate" || payload.kind === "pattern_draft_edit" || payload.kind === "pattern_draft_cutout" ? 1 : payload.kind === "plan" || payload.kind === "layer_plan" || payload.kind === "suite_forge" || payload.kind === "creative_orchestrate" ? 2 : 3;
+  const attempts = payload.kind === "film" || payload.kind === "canvas" || payload.kind === "creative_review" || payload.kind === "generate" || payload.kind === "edit_generate" || payload.kind === "layer_export" || payload.kind === "model_cast" || payload.kind === "pattern_extract" || payload.kind === "pattern_forge" || payload.kind === "pattern_variant" || payload.kind === "pattern_draft_generate" || payload.kind === "pattern_draft_edit" || payload.kind === "pattern_draft_cutout" ? 1 : payload.kind === "plan" || payload.kind === "layer_plan" || payload.kind === "suite_forge" || payload.kind === "creative_orchestrate" ? 2 : 3;
   const options: JobsOptions = { jobId: payload.jobId, attempts, backoff: { type: "exponential", delay: 1000 } };
   await queue.add(payload.kind, payload, options);
 }

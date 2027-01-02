@@ -15,6 +15,7 @@ import { registerEditSessionRoutes } from "./routes/editSessions.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerJobRoutes } from "./routes/jobs.js";
 import { registerCanvasRoutes } from "./routes/canvas.js";
+import { registerDeliveryRoutes } from "./routes/delivery.js";
 import { registerCreativeRunRoutes } from "./routes/creativeRuns.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
 import { registerMetaRoutes } from "./routes/meta.js";
@@ -32,7 +33,25 @@ import { registerStoryboardRoutes } from "./routes/storyboard.js";
 import { registerUserTemplateRoutes } from "./routes/userTemplates.js";
 import { registerWebStatic } from "./web-static.js";
 
-export interface ApiOptions { dataDir: string; redisUrl: string; masterKey: string; corsOrigins?: string[]; }
+export interface ApiOptions { dataDir: string; redisUrl: string; masterKey: string; corsOrigins?: string[]; enqueueTimeoutMs?: number; }
+
+const DEFAULT_ENQUEUE_TIMEOUT_MS = 5_000;
+const ERROR_PUBLISH_TIMEOUT_MS = 500;
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 /** 未显式配置时的默认允许来源：本机 web dev server。API 自托管前端时为同源请求，不依赖 CORS。 */
 export const DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
@@ -82,21 +101,24 @@ export async function buildApi(options: ApiOptions): Promise<FastifyInstance> {
    * 及其后未入队者统一落为 FAILED(QUEUE_UNAVAILABLE) 并发布事件——按指纹复用的既有任务
    * 不属于本请求的失败面，不能被改写状态。顺序入队保证只回滚真正未入队的任务，已入队的照常执行。
    */
+  const enqueueTimeoutMs = options.enqueueTimeoutMs ?? DEFAULT_ENQUEUE_TIMEOUT_MS;
   async function enqueueOrMarkFailed(pending: JobRecord | JobRecord[], kind: EcomJobKind, enqueueOptions: { onFail?: (jobId: string) => void; markable?: JobRecord[] } = {}): Promise<void> {
     const jobs = Array.isArray(pending) ? pending : [pending];
     const markable = new Set((enqueueOptions.markable ?? jobs).map((job) => job.id));
     for (let index = 0; index < jobs.length; index++) {
       const job = jobs[index];
       try {
-        await enqueue(queue, { jobId: job.id, kind });
+        await withTimeout(enqueue(queue, { jobId: job.id, kind }), enqueueTimeoutMs, `Redis 队列入队超时（${enqueueTimeoutMs}ms）`);
       } catch (error) {
         app.log.error(error, "enqueue failed for job %s", job.id);
-        const message = "任务已创建但队列暂不可用，请稍后重试";
+        const message = "任务队列（Redis）暂不可用，请检查 Redis 服务与 .env 中 REDIS_URL 配置后重试";
         for (const remaining of jobs.slice(index)) {
           if (!markable.has(remaining.id)) continue;
           enqueueOptions.onFail?.(remaining.id);
           const failed = repository.updateJob(remaining.id, { status: "FAILED", progress: 100, error: { code: "QUEUE_UNAVAILABLE", message } });
-          if (failed && failed.projectId) await events.publish(failed.projectId, "job.updated", failed);
+          if (failed && failed.projectId) {
+            await withTimeout(events.publish(failed.projectId, "job.updated", failed), ERROR_PUBLISH_TIMEOUT_MS, "publish timeout").catch(() => undefined);
+          }
         }
         throw new ApiError(503, "QUEUE_UNAVAILABLE", message);
       }
@@ -143,6 +165,7 @@ export async function buildApi(options: ApiOptions): Promise<FastifyInstance> {
   registerEditSessionRoutes(app, ctx);
   registerJobRoutes(app, ctx);
   registerCanvasRoutes(app, ctx);
+  registerDeliveryRoutes(app, ctx);
   registerCreativeRunRoutes(app, ctx);
   registerKnowledgeRoutes(app, ctx);
   registerOutputRoutes(app, ctx);

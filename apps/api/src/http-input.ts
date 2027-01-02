@@ -8,6 +8,8 @@ const schemaReferences = Object.values(API_SCHEMA_REGISTRY);
 FormatRegistry.Set("uri", (value) => { try { new URL(value); return true; } catch { return false; } });
 FormatRegistry.Set("uuid", (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value));
 FormatRegistry.Set("date-time", (value) => !Number.isNaN(Date.parse(value)));
+FormatRegistry.Set("date", value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value);
 
 function pointerToPath(pointer: string, prefix: string): string {
   if (!pointer) return prefix;

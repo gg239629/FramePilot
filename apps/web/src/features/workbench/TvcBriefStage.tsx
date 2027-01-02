@@ -53,6 +53,7 @@ export interface TvcBriefStageProps {
   detail: ProjectDetail;
   state: ProjectTvcState;
   reviewPlan?: Plan;
+  allowReviewHook?: boolean;
   onChange: (next: ProjectTvcState) => void;
   onProceedToShots: () => void;
   onOpenKnowledge: () => void;
@@ -77,6 +78,7 @@ export function TvcBriefStage({
   detail,
   state,
   reviewPlan,
+  allowReviewHook = true,
   onChange,
   onProceedToShots,
   onOpenKnowledge,
@@ -251,6 +253,10 @@ export function TvcBriefStage({
     if (!reviewPlan) return;
     const tip = reviewPlan.note?.trim() || (reviewPlan.report ? suggestion(reviewPlan.report) : "优化开场画面并保留原卖点做对照");
     setDirectorPrompt((prev) => (prev.trim() ? `${prev.trim()}；复盘优化：${tip}` : `复盘优化：${tip}`));
+    if (!allowReviewHook) {
+      notification.success({ title: "已将复盘建议带入策划要求" });
+      return;
+    }
     setHookCount(2);
     setHookStyles(["pain-question", "result-first", "visual-contrast"]);
     notification.success({ title: "已带入投放复盘建议并预选双 Hook 对照" });
@@ -476,7 +482,7 @@ export function TvcBriefStage({
             </span>
           </div>
           <Button size="small" type="primary" icon={<Sparkles size={12} />} onClick={handleApplyReviewSuggestion}>
-            采用复盘建议并预选双 Hook 对照
+            {allowReviewHook ? "采用复盘建议并预选双 Hook 对照" : "采用复盘建议"}
           </Button>
         </div>
       ) : null}

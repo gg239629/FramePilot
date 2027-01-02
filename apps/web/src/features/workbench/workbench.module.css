@@ -2052,7 +2052,7 @@
   height: min(620px, calc(100vh - 260px));
   overflow: hidden;
   border: 1px solid var(--line-1);
-  background: #121416;
+  background: var(--bg-lightbox);
   cursor: grab;
   touch-action: none;
 }
@@ -2239,7 +2239,7 @@
   padding: 3px 7px;
   border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: 999px;
-  background: rgb(12 14 16 / 0.72);
+  background: var(--bg-1);
   color: var(--text-2);
   font-size: 10px;
   line-height: 1.2;
@@ -2462,14 +2462,14 @@
 }
 
 /* 翻页按钮视觉：antd 默认是 39px 半透明圆钮 + 细箭头，压在图片和灰色薄雾上都不够醒目。
-   改成近实底深色圆钮、加粗描边与外阴影，悬停直接填充项目唯一强调色（琥珀）+ 深色箭头，
+   改成近实底圆钮、加粗描边与外阴影，悬停直接填充项目唯一强调色，
    反馈一眼可见。灯箱的翻页按钮（.overlayNav）沿用同一套数值，两个看图入口保持一致。 */
 :global(.ant-image-preview-switch-prev),
 :global(.ant-image-preview-switch-next) {
   width: 46px !important;
   height: 46px !important;
   border: 1px solid color-mix(in srgb, var(--text-1) 32%, transparent) !important;
-  background: rgb(13 13 15 / 0.86) !important;
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent) !important;
   color: var(--text-1) !important;
   font-size: 20px !important;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45) !important;
@@ -2490,24 +2490,24 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45), 0 0 0 4px var(--accent-subtle) !important;
 }
 
-/* 序列两端的按钮 antd 会置为禁用，禁用态不能沿用琥珀悬停反馈（选择器要带 :hover 才压得住上面的悬停规则） */
+/* 序列两端的按钮 antd 会置为禁用，禁用态不能沿用品牌色悬停反馈（选择器要带 :hover 才压得住上面的悬停规则） */
 :global(.ant-image-preview-switch-disabled),
 :global(.ant-image-preview-switch-disabled:hover),
 :global(.ant-image-preview-switch-disabled:focus-visible) {
   border-color: var(--line-1) !important;
-  background: rgb(13 13 15 / 0.55) !important;
+  background: var(--bg-2) !important;
   color: var(--text-3) !important;
   box-shadow: none !important;
   cursor: not-allowed !important;
 }
 
 /* 底部计数与操作条：antd 的底是 colorBgMask 的 10% 黑、文字是 65% 白（previewOperation* token），
-   压在灰色薄雾上与背景糊在一起。改成与翻页按钮同一套近实底深色胶囊；图标用暖白，不用纯白。 */
+   压在灰色薄雾上与背景糊在一起。改成与翻页按钮同一套近实底胶囊；图标跟随当前主题。 */
 :global(.ant-image-preview-progress) {
   padding: 4px 12px !important;
   border: 1px solid color-mix(in srgb, var(--text-1) 20%, transparent) !important;
   border-radius: 999px !important;
-  background: rgb(13 13 15 / 0.86) !important;
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent) !important;
   color: var(--text-1) !important;
   font-size: 14px !important;
   font-variant-numeric: tabular-nums !important;
@@ -2516,7 +2516,7 @@
 :global(.ant-image-preview-actions) {
   padding: 4px 10px !important;
   border: 1px solid color-mix(in srgb, var(--text-1) 32%, transparent) !important;
-  background: rgb(13 13 15 / 0.86) !important;
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent) !important;
   font-size: 20px !important;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45) !important;
 }
@@ -2529,7 +2529,7 @@
     color 160ms ease !important;
 }
 
-/* 操作条悬停沿用翻页按钮的琥珀反馈，整个看图层的悬停语言保持一致 */
+/* 操作条悬停沿用翻页按钮的品牌色反馈，整个看图层的悬停语言保持一致 */
 :global(.ant-image-preview-actions-action:not(.ant-image-preview-actions-action-disabled):hover),
 :global(.ant-image-preview-actions-action:not(.ant-image-preview-actions-action-disabled):focus-visible) {
   background: var(--accent) !important;
@@ -2548,7 +2548,7 @@
   width: 40px !important;
   height: 40px !important;
   border: 1px solid color-mix(in srgb, var(--text-1) 32%, transparent) !important;
-  background: rgb(13 13 15 / 0.86) !important;
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent) !important;
   color: var(--text-1) !important;
   font-size: 18px !important;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45) !important;
@@ -2661,7 +2661,7 @@
   padding: 4px 8px 4px 4px;
   border: 1px solid rgb(255 255 255 / 0.22);
   border-radius: 999px;
-  background: rgb(12 14 16 / 0.72);
+  background: var(--bg-1);
   color: var(--text-1);
   cursor: pointer;
   font: inherit;
@@ -2673,7 +2673,7 @@
 
 .editVersionPeek:hover {
   border-color: var(--accent-line);
-  background: rgb(12 14 16 / 0.88);
+  background: var(--bg-3);
 }
 
 .editVersionPeekImages {
@@ -2706,7 +2706,7 @@
   padding: 3px;
   border: 1px solid rgb(255 255 255 / 0.16);
   border-radius: 999px;
-  background: rgb(10 12 14 / 0.72);
+  background: var(--bg-1);
   backdrop-filter: blur(8px);
   opacity: 0;
   white-space: nowrap;
@@ -2745,7 +2745,7 @@
 
 .reviewActions button:hover:not(:disabled),
 .reviewActions button:focus-visible {
-  background: rgb(255 255 255 / 0.14);
+  background: var(--bg-3);
 }
 
 .reviewActions button:disabled {
@@ -2805,7 +2805,7 @@
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--text-1) 32%, transparent);
   border-radius: 50%;
-  background: rgb(13 13 15 / 0.86);
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent);
   color: var(--text-1);
   cursor: pointer;
   place-items: center;
@@ -2898,7 +2898,7 @@
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) 320px;
   min-height: min(760px, calc(100vh - 130px));
-  background: #101214;
+  background: var(--bg-0);
 }
 
 .editToolbar {
@@ -2950,7 +2950,7 @@
   place-items: center;
   overflow: auto;
   padding: 24px;
-  background: #141619;
+  background: var(--bg-lightbox);
 }
 
 .editCanvasFrame {
@@ -3585,7 +3585,7 @@
 }
 
 .editOutpaint button[data-active="true"] {
-  color: #e6f3ff;
+  color: var(--accent-hover);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 16%, var(--bg-2));
 }

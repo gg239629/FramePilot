@@ -1,14 +1,3 @@
-/* 全局样式：字体、基元、滚动条、噪点层。布局样式走 CSS Modules，不在此堆积。 */
-
-/* 字体优先使用本机安装版本；仓库未携带字体二进制时直接回退系统字体。 */
-@font-face {
-  font-family: "Smiley Sans";
-  src:
-    local("Smiley Sans"),
-    local("SmileySans-Oblique");
-  font-display: optional;
-}
-
 @font-face {
   font-family: "JetBrains Mono";
   src: local("JetBrains Mono");
@@ -50,7 +39,7 @@ pre,
   font-family: var(--font-mono);
 }
 
-/* 键盘焦点可见性：自定义按钮/卡片统一琥珀描边，不依赖浏览器默认（a11y 走查） */
+/* 键盘焦点可见性：自定义按钮/卡片统一品牌色描边，不依赖浏览器默认（a11y 走查） */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -61,25 +50,15 @@ pre,
   color: var(--text-1);
 }
 
-/* 噪点颗粒：仅一层 fixed 伪元素，pointer-events 穿透，只铺在应用基底上（文档 6.1） */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
+button:not(:disabled) { cursor: pointer; }
 
-/* 细滚动条，融入暗色基底 */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--bg-3);
+  background: var(--line-2);
   border: 3px solid var(--bg-0);
   border-radius: 8px;
 }

@@ -1,6 +1,7 @@
 import {
   canConnectCanvasNodes,
   canvasInputsFor,
+  canvasVideoFrames,
   isCanvasImageNode,
   MAX_CANVAS_NODE_REFERENCES,
 } from "@ecomgen/contracts";
@@ -12,6 +13,10 @@ import {
 
 export function inputsFor(state: ProjectTvcState, id: string) {
   return canvasInputsFor(state.graphNodes, state.graphEdges, id);
+}
+
+export function videoFramesFor(state: ProjectTvcState, id: string) {
+  return canvasVideoFrames(state.graphNodes, state.graphEdges, id);
 }
 
 export function isImageNode(node: TvcGraphNode) {
@@ -79,7 +84,9 @@ export function nodeInputs(state: ProjectTvcState, detail: ProjectDetail, node: 
   if (references.size > MAX_CANVAS_NODE_REFERENCES) throw new Error(`单个节点最多使用 ${MAX_CANVAS_NODE_REFERENCES} 张参考图，请减少上游素材`);
   const own = node.kind === "text2img" ? shot?.frame.prompt ?? node.prompt : node.prompt;
   const prompt = node.kind === "prompt" && node.free
-    ? [...texts, node.instruction ? "改写要求：" + node.instruction : references.size ? "根据参考图写一段文字" : "请润色上文，保留原意"].filter(Boolean).join("\n")
+    ? [...texts, references.size
+      ? node.instruction?.trim() || "描述图片中可见的主体、外观和场景"
+      : node.instruction ? "改写要求：" + node.instruction : "请润色上文，保留原意"].filter(Boolean).join("\n")
     : [own, ...texts].filter(Boolean).join("\n");
   return { prompt, references: references.size ? [...references.values()] : undefined };
 }

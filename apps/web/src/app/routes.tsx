@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 
 import { Skeleton } from "antd";
 
@@ -44,6 +44,7 @@ function RouteFallback() {
 }
 
 export const router = createBrowserRouter([
+  { path: "/growth", element: <Navigate to="/" replace /> },
   {
     path: "/ads/:section",
     element: (

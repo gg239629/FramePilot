@@ -75,8 +75,8 @@ export function visualReviewModelOptions(providers: ModelOptionSource[]) {
 
 export function videoModelOptions(providers: ModelOptionSource[]) {
   return providers.flatMap((provider) => provider.models
-    .filter((model) => model.videoProtocol === "ark")
-    .map((model) => ({ value: provider.id + "::" + model.id, label: provider.name + " / " + model.id })));
+    .filter((model) => model.videoProtocol === "ark" || model.videoProtocol === "muse")
+    .map((model) => ({ value: provider.id + "::" + model.id, label: provider.name + " / " + model.id, protocol: model.videoProtocol })));
 }
 
 export type SegmentationProtocolValue = SegmentationProtocol;

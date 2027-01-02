@@ -22,7 +22,7 @@ export const ModelCapabilities = Type.Object({
   supportsVisualReview: Type.Optional(Type.Boolean()),
   contextWindowTokens: Type.Optional(Type.Integer({ minimum: 1024, maximum: 2_000_000 })),
   imageApiKind: Type.Union([Type.Literal("openai_images"), Type.Literal("gemini"), Type.Literal("custom"), Type.Null()]),
-  videoProtocol: Type.Optional(Type.Literal("ark")),
+  videoProtocol: Type.Optional(Type.Union([Type.Literal("ark"), Type.Literal("muse")])),
   embeddingProtocol: Type.Optional(Type.Literal("openai_embeddings")),
   embeddingDimensions: Type.Optional(Type.Integer({ minimum: 16, maximum: 8192 })),
   segmentationProtocol: Type.Optional(Type.Union(SEGMENTATION_PROTOCOLS.map((protocol) => Type.Literal(protocol)), { description: "Segmentation API protocol declared for this model; mutually exclusive with imageApiKind." })),

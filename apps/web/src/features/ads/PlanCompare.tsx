@@ -1,6 +1,7 @@
 import { Button, Drawer } from "antd";
+import { sameAdvertiser } from "@ecomgen/contracts";
 import { ArrowRight, ChartNoAxesCombined } from "lucide-react";
-import { accountFor, cpa, ctr, money, number, roas, type Creative, type Plan, type Report } from "./delivery";
+import { accountFor, cpa, ctr, money, number, roas, samePeriod, samePlacement, type Creative, type Plan, type Report } from "./delivery";
 import { Thumbnail } from "./PlanEditor";
 import styles from "./Delivery.module.css";
 
@@ -17,18 +18,23 @@ const metrics: { label: string; display: (report: Report) => string; score?: (re
   { label: "点击量", display: (r) => number(r.clicks) },
   { label: "点击率", display: ctr, score: (r) => r.clicks / r.views },
   { label: "成交订单", display: (r) => number(r.orders) },
-  { label: "成交成本", display: cpa, score: (r) => -r.spend / r.orders },
+  { label: "成交成本", display: cpa, score: (r) => -r.spend / (r.orders ?? NaN) },
   { label: "成交金额", display: (r) => money(r.sales) },
-  { label: "投入产出比", display: roas, score: (r) => r.sales / r.spend },
+  { label: "投入产出比", display: roas, score: (r) => (r.sales ?? NaN) / r.spend },
 ];
 
 export function PlanCompare({ plans, creatives, onClose, onReview }: Props) {
   const [a, b] = plans;
   const differences = [
-    a.account !== b.account && "账户", a.goal !== b.goal && "目标",
+    !sameAdvertiser(a, b) && "账户或归因口径", a.goal !== b.goal && "目标",
+    a.business?.price !== b.business?.price && "价格",
     a.audience !== b.audience && "受众", a.budget !== b.budget && "预算",
     (a.startDate !== b.startDate || a.endDate !== b.endDate) && "投放日期",
     a.copy !== b.copy && "文案",
+    a.business?.product !== b.business?.product && "商品",
+    a.business?.destination !== b.business?.destination && "落地页",
+    !samePlacement(a.placement, b.placement) && "版位、时段或出价",
+    a.report && b.report && (a.report.daily || b.report.daily) && !samePeriod(a.report, b.report) && "日报日期或归因口径",
   ].filter(Boolean);
   const missing = !a.report || !b.report;
   return <Drawer open title="计划对比" size={620} onClose={onClose}>
@@ -41,7 +47,7 @@ export function PlanCompare({ plans, creatives, onClose, onReview }: Props) {
           return <div className={styles.comparePlan} key={plan.id}>
             <Thumbnail creative={creative} />
             <strong>{index === 0 ? "A" : "B"} · {plan.name}</strong>
-            <span>{account.platform} · {account.name}</span>
+            <span>{account.platform} · {plan.material?.advertiserId ?? account.name}</span>
             <span>{creative?.name ?? "素材不可用"}</span>
           </div>;
         })}
@@ -49,7 +55,8 @@ export function PlanCompare({ plans, creatives, onClose, onReview }: Props) {
         <span>预算</span><span>{money(a.budget)}</span><span>{money(b.budget)}</span>
         {metrics.map(({ label, display, score }) => {
           const scores = plans.map((plan) => plan.report && score ? score(plan.report) : NaN);
-          const comparable = scores.every(Number.isFinite) && scores[0] !== scores[1];
+          const comparable = !differences.length && !plans.some(p => p.report?.daily?.some(d => !d.attributed)) &&
+            scores.every(Number.isFinite) && scores[0] !== scores[1];
           return <div key={label} className={styles.compareRow}>
             <span>{label}</span>
             {plans.map((plan, index) => <strong key={plan.id} data-better={comparable && scores[index] === Math.max(...scores)}>

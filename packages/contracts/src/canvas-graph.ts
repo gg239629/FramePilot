@@ -94,6 +94,19 @@ export function canvasInputsFor<TNode extends Pick<CanvasGraphNode, "id">>(
   return nodes.filter((node) => ids.has(node.id));
 }
 
+/** 视频按连线顺序取首尾帧，节点创建顺序和坐标变化不影响画面顺序。 */
+export function canvasVideoFrames<TNode extends Pick<CanvasGraphNode, "id" | "kind">>(
+  nodes: readonly TNode[],
+  edges: readonly CanvasGraphEdge[],
+  videoId: string,
+): TNode[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return edges.flatMap((edge) => {
+    const node = byId.get(edge.fromNodeId);
+    return edge.toNodeId === videoId && node && isCanvasImageNode(node) ? [node] : [];
+  });
+}
+
 export function canvasOutputsFor<TNode extends Pick<CanvasGraphNode, "id">>(
   nodes: readonly TNode[],
   edges: readonly CanvasGraphEdge[],
@@ -104,7 +117,7 @@ export function canvasOutputsFor<TNode extends Pick<CanvasGraphNode, "id">>(
 }
 
 /**
- * 校验单条候选连线是否满足画布拓扑约束（类型匹配、图生视频单首帧限制及无环校验）。
+ * 校验单条候选连线是否满足画布拓扑约束（类型匹配、视频首尾帧限制及无环校验）。
  */
 export function canConnectCanvasNodes(
   nodes: readonly Pick<CanvasGraphNode, "id" | "kind" | "reference">[],
@@ -267,7 +280,7 @@ function isEdgeTypeAllowed(
   if (to.kind === "cast" || to.kind === "product" || from.kind === "audio") return false;
   if (from.kind === "img2vid") return false;
   if (to.kind === "img2vid" && isCanvasImageNode(from)) {
-    if (canvasInputsFor(nodes, existingEdges, to.id).some(isCanvasImageNode)) return false;
+    if (canvasVideoFrames(nodes, existingEdges, to.id).length >= 2) return false;
     if (from.kind === "cast" || from.reference?.kind === "portrait" || from.reference?.kind === "face") return false;
   }
   return true;

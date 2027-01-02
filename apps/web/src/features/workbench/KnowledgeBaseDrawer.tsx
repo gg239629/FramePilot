@@ -424,7 +424,7 @@ export function KnowledgeBaseDrawer({
                               <span>片段：{doc.chunks?.length ?? 0}</span>
                             </div>
                             {doc.indexError ? (
-                              <div style={{ fontSize: 12, color: "#dc2626", marginTop: 4 }}>
+                              <div style={{ fontSize: 12, color: "var(--danger)", marginTop: 4 }}>
                                 索引说明：{doc.indexError}
                               </div>
                             ) : null}

@@ -171,6 +171,152 @@ async function seedSourceAsset(repository: EcomRepository, projectId: string, co
   return repository.createAsset({ projectId, role, storagePath: stored.path, hash: stored.hash, originalName: "source.png", mimeType: "image/png", width: null, height: null });
 }
 
+describe("项目投放与成片", () => {
+  it("实拍视频按项目去重并支持拖动，分析任务绑定视频版本，素材日报持久化后可复查", async () => {
+    const provider = saveProvider();
+    const project = makeProject(provider.id);
+    const other = makeProject(provider.id);
+    const base = `/api/v1/projects/${project.id}/delivery`;
+    const boundary = "report-video-boundary";
+    const upload = (content: Buffer) => app.inject({ method: "POST", url: base + "/videos",
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload: multipartBody(boundary, { field: "file", filename: "clip.mp4", mimeType: "video/mp4", content }, {}) });
+    expect((await upload(Buffer.from("wrong"))).statusCode).toBe(400);
+    const content = Buffer.from("0000ftypisom00000000moov00000000mdat0000");
+    const uploaded = await upload(content);
+    expect(uploaded.statusCode).toBe(200);
+    const { hash } = uploaded.json();
+    expect((await upload(content)).json().hash).toBe(hash);
+    const url = base + "/videos/" + hash;
+    const part = await app.inject({ method: "GET", url, headers: { range: "bytes=4-7" } });
+    expect(part.statusCode).toBe(206);
+    expect(part.rawPayload.toString()).toBe("ftyp");
+    expect((await app.inject({ method: "GET", url, headers: { range: "bytes=-8" } })).rawPayload).toEqual(content.subarray(-8));
+    expect((await app.inject({ method: "GET", url, headers: { range: "bytes=99-" } })).statusCode).toBe(416);
+    expect((await app.inject({ method: "GET", url: url.replace(project.id, other.id) })).statusCode).toBe(404);
+    const metrics = { clicks: 130, views: 10000, spend: 600, sales: 1200, orders: 12, refund: 0 };
+    const report = { ...metrics, daily: [{ ...metrics, date: "2026-11-01", attributed: true }] };
+    const plan = { id: "a", name: "旧版", status: "草稿", goal: "商品成交", account: "dy-a", budget: 0,
+      audience: "通勤", copy: "新品", creativeId: "material:123:456", targetCost: 30, report,
+      business: { product: "杯", destination: "cup", price: 100, cost: 35, profit: null, mode: "手动设置", tracking: false, inventory: false },
+      placement: { channel: "信息流", bidding: "目标30", time: "全天", keywords: "" },
+      material: { advertiserId: "123", adId: "321", materialId: "456", windowDays: 7, zone: "Asia/Shanghai", name: "旧版", videoHash: hash } };
+    const put = (plans: unknown[], revision = 0, path = base) => app.inject({ method: "PUT", url: path, payload: { plans, revision, source: "csv" } });
+    expect((await put([plan], 0, base.replace(project.id, other.id))).statusCode).toBe(400);
+    expect((await put([plan, { ...plan, id: "other" }])).statusCode).toBe(400);
+    expect((await put([plan])).statusCode).toBe(200);
+    const payload = { kind: "text", providerId: provider.id, modelId: "reasoner", runId: randomUUID(),
+      prompt: "分析", ratio: "9:16", duration: 10, platform: "抖音", materialReview: { planId: "a", hash, seconds: 10 } };
+    const submit = (body: typeof payload) => app.inject({ method: "POST", url: base.replace("/delivery", "/canvas-jobs"), payload: body });
+    expect((await submit({ ...payload, materialReview: { ...payload.materialReview, hash: "0".repeat(64) } })).statusCode).toBe(400);
+    const job = await submit(payload);
+    expect(job.statusCode).toBe(202);
+    const linked = { ...plan, material: { ...plan.material, analysisJob: job.json().id } };
+    expect((await put([linked], 1)).statusCode).toBe(200);
+    const variant = { ...plan, id: "b", creativeId: "material:123:457", material: { ...plan.material, materialId: "457" } };
+    const task = { id: randomUUID(), owner: "小李", created: new Date().toISOString(), focus: "开场", brief: "只换第一镜", due: "2027-01-03", variant: "b" };
+    const reviewed = { ...linked, iterations: [{ ...task, result: { before: report, after: report, decision: "新版成本超标，继续优化",
+      note: "保留旧版", target: 30, minimum: 10, savedAt: new Date().toISOString() } }] };
+    expect((await put([reviewed], 2)).statusCode).toBe(400);
+    expect((await put([reviewed, { ...variant, audience: "其他" }], 2)).statusCode).toBe(400);
+    expect((await put([reviewed, variant], 2)).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: base })).json().plans[0]).toEqual(reviewed);
+  });
+  it("旧数据迁移与同版重传幂等，拒绝跨项目引用、错误汇总及并发覆盖", async () => {
+    const project = seedProject("campaign");
+    const other = seedProject("other");
+    const asset = await seedSourceAsset(repository, project.id, await samplePng());
+    const url = `/api/v1/projects/${project.id}/delivery`;
+    const metrics = { views: 500, clicks: 20, orders: 2, sales: 120, spend: 40 };
+    const report = { ...metrics, daily: [{ ...metrics, date: "2026-12-01", attributed: true }] };
+    const plan = { id: "legacy", name: "历史计划", status: "草稿", account: "dy-a", budget: 100,
+      creativeId: "asset:" + asset.id, audience: "通勤", goal: "商品成交", report };
+    const payload = { revision: 0, source: "migration", plans: [plan] };
+    for (let i = 0; i < 2; i++) {
+      const res = await app.inject({ method: "PUT", url, payload });
+      expect(res.json()).toEqual({ revision: 1, plans: [plan] });
+    }
+    expect(database.prepare("SELECT count(*) AS n FROM delivery_days WHERE project_id=?").get(project.id)).toEqual({ n: 1 });
+    expect((await app.inject({ method: "PUT", url: url.replace(project.id, other.id), payload })).statusCode).toBe(400);
+    const bad = { revision: 1, source: "csv", plans: [{ ...plan, report: { ...report, spend: 1 } }] };
+    expect((await app.inject({ method: "PUT", url, payload: bad })).statusCode).toBe(400);
+    const writes = await Promise.all(["方案 A", "方案 B"].map(note => app.inject({ method: "PUT", url,
+      payload: { revision: 1, source: "edit", plans: [{ ...plan, note }] } })));
+    expect(writes.map(r => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await app.inject({ method: "GET", url: url + "?revision=1" })).json()).toEqual({ revision: 1, plans: [plan] });
+    expect((await app.inject({ method: "GET", url })).json().revision).toBe(2);
+  });
+
+  it("千川按单计划单日查询，长整数不失真、缺字段不补零，失败留痕且不覆盖本地数据", async () => {
+    const project = seedProject("千川");
+    const asset = await seedSourceAsset(repository, project.id, await samplePng());
+    const base = "/api/v1/projects/" + project.id + "/delivery";
+    const url = base + "/qianchuan";
+    const plan = { id: "p", name: "单素材", status: "草稿", account: "dy-a", budget: 200,
+      creativeId: "asset:" + asset.id, audience: "通勤", goal: "商品成交" };
+    const scope = { advertiserId: "1234567890123456789", adId: "7234567890123456789", windowDays: 7, zone: "Asia/Shanghai" };
+    const payload = { scope, date: "2026-12-01", planId: plan.id };
+    const put = (plans: unknown[], revision: number) => app.inject({ method: "PUT", url: base, payload: { plans, revision, source: "edit" } });
+    expect((await put([plan], 0)).statusCode).toBe(200);
+    const lookup = () => app.inject({ method: "POST", url, payload });
+    const token = "fixture-secret";
+    try {
+      vi.stubEnv("QIANCHUAN_PROJECT_ID", project.id);
+      vi.stubEnv("QIANCHUAN_ACCESS_TOKEN", token);
+      vi.stubEnv("QIANCHUAN_ADVERTISER_ID", scope.advertiserId);
+      vi.stubEnv("QIANCHUAN_WINDOW_DAYS", "7");
+      const row = '{"ad_id":7234567890123456789,"show_cnt":500,"click_cnt":8,"stat_cost":"22.15","pay_order_count":0}';
+      const mock = vi.fn().mockResolvedValueOnce(new Response('{"code":0,"data":{"list":[' + row + ']}}'))
+        .mockResolvedValueOnce(new Response('{"code":0,"data":{"list":[' + row.replace("6789,", "6788,") + ']}}'))
+        .mockResolvedValueOnce(new Response(JSON.stringify({code:40002,message:token})));
+      vi.stubGlobal("fetch", mock);
+      const result = (await lookup()).json();
+      expect(result.metrics).toEqual({ spend:22.15, views:500, clicks:8, orders:0, sales:null });
+      const [endpoint, options] = mock.mock.calls[0]!;
+      expect(new URL(endpoint).searchParams.get("filtering")).toContain("[" + scope.adId + "]");
+      expect(options).toMatchObject({ headers: { "Access-Token": token }, redirect:"error" });
+      expect((await lookup()).json().issue).toContain("不一致");
+      expect((await lookup()).json().issue).toContain("40002");
+      const logs = await app.inject({ method:"GET", url });
+      expect(logs.body).not.toContain(token);
+      expect(logs.json().items).toHaveLength(3);
+      expect((await app.inject({ method:"GET", url:base })).json().revision).toBe(1);
+      const daily = { ...result.metrics, date:payload.date, qianchuan:scope, attributed:false };
+      const report = { ...result.metrics, daily:[daily] };
+      const forged = { ...report, spend:15, daily:[{ ...daily, spend:15 }] };
+      expect((await put([{ ...plan, report:forged }], 1)).statusCode).toBe(400);
+      expect((await put([{ ...plan, report }], 1)).statusCode).toBe(200);
+      const duplicate = [{ ...plan, report }, { ...plan, id:"p2", report }];
+      expect((await put(duplicate, 2)).statusCode).toBe(400);
+      for (const invalid of [{ attributed:true }, { curve:[{second:0,viewers:20},{second:3,viewers:25}] }]) {
+        expect((await put([{ ...plan, report:{ ...report, daily:[{...daily,...invalid}] } }], 2)).statusCode).toBe(400);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("相同合成清单复用任务，母版音轨也校验归属", async () => {
+    const project = seedProject("film");
+    const other = seedProject("other");
+    const url = `/api/v1/projects/${project.id}/films`;
+    const video = { kind: "canvas", id: randomUUID() };
+    const audio = { kind: "canvas", id: randomUUID() };
+    for (const [projectId, id] of [[project.id, video.id], [other.id, audio.id]] as const) {
+      repository.createJob({ id, projectId, type: "CANVAS", status: "SUCCEEDED", storyboardItemId: null, input: { kind: "video" } });
+      await new LocalAssetStore(dataDir).putCanvasResult(projectId, id, "video", Buffer.from("fixture"));
+    }
+    const shot = { shotId: "first", video, seconds: 3, subtitle: "开场" };
+    const payload = { versionId: "ab", ratio: "9:16", name: "A", shots: [shot] };
+    const first = await app.inject({ method: "POST", url, payload });
+    expect(first.statusCode).toBe(202);
+    expect((await app.inject({ method: "POST", url, payload })).json().id).toBe(first.json().id);
+    expect((await app.inject({ method: "POST", url, payload: { ...payload, shots: [{ ...shot, audio }] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url })).json().items).toHaveLength(1);
+  });
+});
+
 describe("asset library", () => {
   it("从资产库复制图片到目标项目：新记录、独立文件，库列表按 hash 去重并映射来源", async () => {
     const sourceProject = seedProject("source");
@@ -990,6 +1136,29 @@ describe("入队失败的任务状态", () => {
     const newJob = jobs.find((job) => job.id !== reusedJobId);
     expect(newJob).toMatchObject({ status: "FAILED" });
     expect(newJob?.error).toMatchObject({ code: "QUEUE_UNAVAILABLE" });
+  });
+
+  it("Redis 断连导致入队挂起时按超时快速返回 503，不拖死请求", async () => {
+    const fastApp = await buildApi({
+      dataDir,
+      redisUrl: "redis://127.0.0.1:6399",
+      masterKey: Buffer.alloc(32, 7).toString("base64"),
+      enqueueTimeoutMs: 50,
+    });
+    try {
+      const project = seedProject("queue-hang");
+      vi.mocked(enqueue).mockImplementationOnce(() => new Promise<void>(() => { /* 模拟 Redis 未就绪挂起 */ }));
+      const started = Date.now();
+      const response = await fastApp.inject({ method: "POST", url: `/api/v1/projects/${project.id}/planning-jobs`, payload: {} });
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(response.statusCode).toBe(503);
+      expect(response.json<{ error: { code: string } }>().error.code).toBe("QUEUE_UNAVAILABLE");
+      const failedJob = repository.listJobs(project.id)[0];
+      expect(failedJob).toMatchObject({ status: "FAILED", retryable: true });
+      expect(failedJob.error).toMatchObject({ code: "QUEUE_UNAVAILABLE" });
+    } finally {
+      await fastApp.close();
+    }
   });
 });
 

@@ -888,6 +888,40 @@ function migrate(database: SqliteDatabase): void {
   // 每个模特至多一张选定定妆照：先清后设的切换写法在事务内满足该唯一约束。
   database.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_model_portraits_selected ON model_portraits(model_id) WHERE selected = 1");
   migrateCreativeAndKnowledgeTables(database);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS delivery_revisions (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      plans_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (project_id, revision)
+    );
+    CREATE TABLE IF NOT EXISTS delivery_lookups (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      trace_id TEXT PRIMARY KEY,
+      lookup_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS lookup_by_project ON delivery_lookups(project_id);
+    CREATE TABLE IF NOT EXISTS delivery_days (
+      project_id TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      account TEXT NOT NULL,
+      plan_id TEXT NOT NULL,
+      media_version TEXT NOT NULL,
+      day TEXT NOT NULL,
+      attribution TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      metrics_json TEXT NOT NULL,
+      PRIMARY KEY (project_id, platform, account, plan_id, media_version, day, attribution),
+      FOREIGN KEY (project_id, revision) REFERENCES delivery_revisions(project_id, revision) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS film_outputs (
+      job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+      hash TEXT NOT NULL
+    );
+  `);
   backfillModelSpecDimensions(database);
 }
 

@@ -1130,7 +1130,7 @@ export function CreativeRunPanel({
                       <div style={{ color: "var(--text-2, #64748b)" }}>{shot.visualDesc}</div>
 
                       {latestReview && latestReview.issues.length > 0 ? (
-                        <div style={{ color: "#b45309" }}>
+                        <div style={{ color: "var(--warning)" }}>
                           评审问题：{latestReview.issues.map((i) => `${i.category}: ${i.message}`).join("；")}
                         </div>
                       ) : null}

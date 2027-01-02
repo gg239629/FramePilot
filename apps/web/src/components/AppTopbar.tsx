@@ -1,8 +1,10 @@
 import { Button, Dropdown } from "antd";
-import { Menu, Settings2 } from "lucide-react";
+import { Menu, Moon, Settings, Sun } from "lucide-react";
+import { useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { SettingsDrawer } from "../features/providers/SettingsDrawer";
 import { HealthBadge } from "./HealthBadge";
+import { ThemeContext } from "../design/AppearanceProvider";
 import styles from "./AppTopbar.module.css";
 
 const sections = [
@@ -25,6 +27,7 @@ interface AppTopbarProps {
 export function AppTopbar({ current, settingsOpen, onSettingsOpenChange }: AppTopbarProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { mode, selectMode } = useContext(ThemeContext);
   const active = current === "drafts" ? "patterns" : current === "workbench" ? "home" : current;
   const project = current === "workbench"
     ? location.pathname.split("/")[2]
@@ -45,7 +48,7 @@ export function AppTopbar({ current, settingsOpen, onSettingsOpenChange }: AppTo
   return (
     <header className={styles.topbar}>
       <Link to="/" className={styles.brand}>
-        <img src="/framepilot.png" alt="" width={32} height={32} />
+        <span className={styles.brandMark} aria-hidden />
         FramePilot
       </Link>
       <nav className={styles.navigation} aria-label="全局导航">
@@ -57,8 +60,16 @@ export function AppTopbar({ current, settingsOpen, onSettingsOpenChange }: AppTo
       </nav>
       <div className={styles.actions}>
         <HealthBadge />
-        <Button type="text" icon={<Settings2 size={17} />} onClick={() => onSettingsOpenChange(true)}>
-          设置
+        <div className={styles.themeSwitch} role="group" aria-label="外观主题">
+          <button type="button" aria-label="日间模式" title="日间模式" aria-pressed={mode === "light"} onClick={() => selectMode("light")}>
+            <Sun size={16} />
+          </button>
+          <button type="button" aria-label="夜间模式" title="夜间模式" aria-pressed={mode === "dark"} onClick={() => selectMode("dark")}>
+            <Moon size={15} />
+          </button>
+        </div>
+        <Button type="text" aria-label="设置" icon={<Settings size={17} />} onClick={() => onSettingsOpenChange(true)}>
+          <span className={styles.settingsLabel}>设置</span>
         </Button>
         <div className={styles.compact}>
           <Dropdown trigger={["click"]} menu={{

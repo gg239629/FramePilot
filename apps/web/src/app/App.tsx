@@ -1,11 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App as AntdApp, ConfigProvider } from "antd";
-import zhCN from "antd/locale/zh_CN";
 import { MotionConfig } from "motion/react";
 import { RouterProvider } from "react-router";
 
 import { isApiError } from "../api/errors";
-import { antdTheme } from "../design/antdTheme";
+import { AppearanceProvider } from "../design/AppearanceProvider";
 import { router } from "./routes";
 
 const queryClient = new QueryClient({
@@ -22,13 +20,11 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <ConfigProvider theme={antdTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
-        <AntdApp>
-          <QueryClientProvider client={queryClient}>
-            <RouterProvider router={router} />
-          </QueryClientProvider>
-        </AntdApp>
-      </ConfigProvider>
+      <AppearanceProvider>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </AppearanceProvider>
     </MotionConfig>
   );
 }

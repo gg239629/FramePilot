@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canConnectCanvasNodes,
+  canvasVideoFrames,
   collectUpstreamReferences,
   computeImpactedCanvasNodes,
   extractDependencySubgraph,
@@ -20,7 +21,7 @@ function node(overrides: Partial<CanvasGraphNode> & Pick<CanvasGraphNode, "id" |
 }
 
 describe("shared canvas graph rules", () => {
-  it("rejects self-loops, cycles, invalid targets, and duplicate image inputs into img2vid", () => {
+  it("uses edge order for video frames and rejects a third image, duplicate edges and cycles", () => {
     const product = node({ id: "n-product", kind: "material", materialRole: "product", reference: { kind: "asset", id: "11111111-1111-4111-8111-111111111111" } });
     const prompt = node({ id: "n-prompt", kind: "prompt", branchId: "branch-a" });
     const frame = node({ id: "n-frame", kind: "text2img", shotId: "shot-1", branchId: "branch-a" });
@@ -38,7 +39,13 @@ describe("shared canvas graph rules", () => {
     expect(canConnectCanvasNodes(nodes, edges, frame, prompt)).toBe(false); // cycle
     expect(canConnectCanvasNodes(nodes, edges, output, frame)).toBe(false);
     expect(canConnectCanvasNodes(nodes, edges, video, output)).toBe(true);
-    expect(canConnectCanvasNodes(nodes, edges, product, video)).toBe(false); // img2vid already has an image input
+    expect(canConnectCanvasNodes(nodes, edges, frame, video)).toBe(false);
+    expect(canConnectCanvasNodes(nodes, edges, product, video)).toBe(true);
+    const twoFrames = [...edges, { id: "e4", fromNodeId: product.id, toNodeId: video.id }];
+    const extra = node({ id: "extra", kind: "material" });
+    expect(canvasVideoFrames(nodes, twoFrames, video.id)).toEqual([frame, product]);
+    expect(validateCanvasGraph(nodes, twoFrames).valid).toBe(true);
+    expect(canConnectCanvasNodes([...nodes, extra], twoFrames, extra, video)).toBe(false);
     expect(canConnectCanvasNodes(nodes, [], portrait, video)).toBe(false); // portrait cannot be video first frame
   });
 

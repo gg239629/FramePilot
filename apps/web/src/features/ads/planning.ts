@@ -10,8 +10,10 @@ export function economics(goal: BusinessGoal) {
 }
 
 export function estimatedProfit(goal: BusinessGoal, report: Report) {
-  if (goal.cost === null || !report.orders || !report.sales) return undefined;
-  return report.sales - report.orders * goal.cost - report.spend;
+  if (goal.cost === null || report.orders === null || report.sales === null || report.refund == null ||
+      report.daily?.some(day => !day.attributed)) return undefined;
+  const cents = (value: number) => Math.round(value * 100);
+  return (cents(report.sales) - cents(report.refund) - report.orders * cents(goal.cost) - cents(report.spend)) / 100;
 }
 
 export function recommend(product: string, account: Account, channel: Placement["channel"], target: number | null, goal: string) {

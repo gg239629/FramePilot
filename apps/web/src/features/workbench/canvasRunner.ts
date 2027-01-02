@@ -6,7 +6,7 @@ import type { components } from "../../api/schema";
 import { API_BASE_URL } from "../../config/env";
 import { errorText } from "../../lib/errorText";
 import { modelOptions, parseModelKey, videoModelOptions, type ModelOptionSource } from "../../lib/modelOptions";
-import { expandScript, inputsFor, isImageNode, imageReference, nodeInputs } from "./canvasGraph";
+import { expandScript, inputsFor, imageReference, nodeInputs, videoFramesFor } from "./canvasGraph";
 import { syncMasterBodyToLockedVariants } from "./adFlowEngine";
 import {
   versionSpecs,
@@ -20,6 +20,7 @@ type Choice = { value: string; label: string };
 
 export function canvasModels(providers: ModelOptionSource[], detail: ProjectDetail) {
   const script = modelOptions(providers, "reasoning");
+  const vision = script.filter((option) => option.vision);
   const image = modelOptions(providers, "image").filter((item) =>
     providers.some((p) => p.models.some((m) => p.id + "::" + m.id === item.value && m.imageApiKind !== "custom")));
   const video = videoModelOptions(providers);
@@ -29,8 +30,9 @@ export function canvasModels(providers: ModelOptionSource[], detail: ProjectDeta
     return options.find((item) => item.value === fallback)?.value ?? options[0]?.value;
   }
   return {
-    script, image, video,
+    script, vision, image, video,
     scriptKey: (key: string) => pick(script, key, detail.reasoningProviderId + "::" + detail.reasoningModelId),
+    visionKey: (key: string) => pick(vision, key, detail.reasoningProviderId + "::" + detail.reasoningModelId),
     imageKey: (key: string) => pick(image, key, detail.imageProviderId + "::" + detail.imageModelId),
     videoKey: (key: string) => pick(video, key),
   };
@@ -44,13 +46,17 @@ export function frameSource(shot: TvcShot): Input["source"] {
   if (sourceKind === "ASSET") return { kind: "asset", id: sourceId };
 }
 
-export function videoSource(state: ProjectTvcState, detail: ProjectDetail, shot: TvcShot): Input["source"] {
-  const node = state.graphNodes.find((item) => item.shotId === shot.id && item.kind === "img2vid");
-  const image = node && inputsFor(state, node.id).find(isImageNode);
-  if (!image) return node?.free ? undefined : frameSource(shot);
-  const reference = imageReference(state, detail, image);
-  if (!reference || reference.kind === "face" || reference.kind === "portrait") return;
-  return { kind: reference.kind, id: reference.id };
+function videoSources(state: ProjectTvcState, detail: ProjectDetail, node: TvcGraphNode, shot?: TvcShot) {
+  const frames = videoFramesFor(state, node.id);
+  if (!frames.length) return { source: !node.free && shot ? frameSource(shot) : undefined };
+  const [source, lastFrame] = frames.map((image, index) => {
+    const reference = imageReference(state, detail, image);
+    if (!reference || reference.kind === "face" || reference.kind === "portrait") {
+      throw new Error("请先生成或选择" + (index ? "尾帧" : "首帧") + "图片");
+    }
+    return { kind: reference.kind, id: reference.id };
+  });
+  return { source, lastFrame };
 }
 
 export function findShotOwnerVersion(state: ProjectTvcState, shotId?: string): TvcVersion | undefined {
@@ -140,9 +146,9 @@ async function requestText(projectId: string, input: Input, signal: AbortSignal)
 }
 
 export type RunCanvas = (kind: Input["kind"], node: TvcGraphNode, model: string | undefined,
-  shot?: TvcShot, source?: Input["source"], expand?: boolean) => Promise<boolean>;
+  shot?: TvcShot, expand?: boolean) => Promise<boolean>;
 
-export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, onChange: (value: ProjectTvcState) => void) {
+export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, onChange: (value: ProjectTvcState) => void, videoModels: ReturnType<typeof videoModelOptions>) {
   const { notification } = App.useApp();
   const [running, setRunning] = useState<string>();
   const current = useRef(state);
@@ -179,20 +185,24 @@ export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, o
       }
     }
   };
-  const run: RunCanvas = async (kind, node, model, shot, source, expand = false) => {
+  const run: RunCanvas = async (kind, node, model, shot, expand = false) => {
     if (request.current) return false;
     if (!model) {
       notification.warning({ title: "请先在设置中添加并选择对应模型" });
       return false;
     }
     let inputs;
+    let frames;
     try {
       inputs = nodeInputs(current.current, detail, node, shot);
+      frames = kind === "video" ? videoSources(current.current, detail, node, shot) : undefined;
     } catch (error) {
       notification.warning({ title: errorText(error) });
       return false;
     }
-    const prompt = inputs.prompt.trim() || (kind === "image" && inputs.references ? "保留参考图主体，优化画面细节" : "");
+    const prompt = inputs.prompt.trim()
+      || (frames?.lastFrame ? "从首帧自然过渡到尾帧，保持主体一致，动作连贯" : "")
+      || (kind === "image" && inputs.references ? "保留参考图主体，优化画面细节" : "");
     if (kind === "text" && !inputs.references && !inputsFor(current.current, node.id).some((item) => item.kind === "prompt" && item.prompt.trim())) {
       notification.warning({ title: "请先填写上游文字" });
       return false;
@@ -210,11 +220,12 @@ export function useCanvasRunner(detail: ProjectDetail, state: ProjectTvcState, o
     const specs = versionSpecs(current.current, ownerVersion);
     const { providerId, modelId } = parseModelKey(model);
     const input: Input = {
-      kind, providerId, modelId, prompt, source,
-      references: kind === "video" || source ? undefined : inputs.references, runId: crypto.randomUUID(),
+      kind, providerId, modelId, prompt, ...frames,
+      references: kind === "video" ? undefined : inputs.references, runId: crypto.randomUUID(),
       platform: specs.platform, ratio: node.aspectRatio ?? specs.aspectRatio,
       imageResolution: kind === "image" ? node.imageResolution : undefined,
-      videoResolution: kind === "video" ? node.videoResolution ?? "720p" : undefined,
+      videoResolution: kind === "video" && videoModels.find((item) => item.value === model)?.protocol === "ark"
+        ? node.videoResolution ?? "720p" : undefined,
       duration: shot?.durationSec ?? specs.targetDurationSec,
     };
     const patch = (fields: Partial<TvcGraphNode>, shotPatch?: Partial<TvcShot>) => {

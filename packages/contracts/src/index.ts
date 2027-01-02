@@ -44,6 +44,8 @@ export function roleForUserAssetKind(kind: Static<typeof UserAssetKind>): Static
 
 export * from "./canvas-graph.js";
 export * from "./creative-schemas.js";
+export * from "./delivery-schemas.js";
+export * from "./report-metrics.js";
 export * from "./legacy-schemas.js";
 
 export * from "./api-schemas.js";

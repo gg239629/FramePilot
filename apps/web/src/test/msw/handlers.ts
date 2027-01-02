@@ -383,6 +383,12 @@ export const handlers = [
     }),
   ),
 
+  http.get(`${BASE}/projects/:projectId/films`, () => HttpResponse.json({ items: [] })),
+  http.get(`${BASE}/projects/:projectId/delivery`, () => HttpResponse.json({ revision: 0, plans: [] })),
+  http.put(`${BASE}/projects/:projectId/delivery`, async ({ request }) => {
+    const body = await request.json() as { revision: number; plans: unknown[] };
+    return HttpResponse.json({ revision: body.revision + 1, plans: body.plans });
+  }),
   http.get(`${BASE}/projects/:projectId/creative-runs`, () =>
     HttpResponse.json({ items: [] }),
   ),

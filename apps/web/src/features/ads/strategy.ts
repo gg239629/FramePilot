@@ -1,4 +1,5 @@
-import { money, type Plan } from "./delivery";
+import { money, samePeriod, type Plan } from "./delivery";
+import { sameAdvertiser } from "@ecomgen/contracts";
 
 export const policies = {
   抖音: { name: "巨量广告", check: "行业资质与推广内容匹配", url: "https://school.oceanengine.com/page/academy-security" },
@@ -81,11 +82,17 @@ export function decide(pair: Pair, strategy: Strategy, checks: string[], ready: 
   if (!target || !minimum || !rate || !limit || !rollback || rate > 100 || !Number.isInteger(minimum)) {
     return stop("请补全有效策略参数");
   }
-  if (a.id === b.id || a.account !== b.account) return stop("请选择同账户的两条不同计划");
+  if (a.id === b.id || !sameAdvertiser(a, b)) return stop("请选择同账户的两条不同计划");
+  if (a.material || b.material) return stop("导入的报表仅供复盘");
   if (a.goal !== "商品成交" || b.goal !== a.goal) return stop("仅支持商品成交目标");
   if (pair.some(p => p.status !== "投放中")) return stop("两条计划都需处于投放中");
+  if (pair.some(p => p.experiment)) return stop("交叉试验期间保持预算不变");
   if (!ready) return stop("等待同周期数据与归因确认");
-  if (pair.some(p => !p.report || p.report.orders < minimum || p.report.spend <= 0)) return stop("等待有效消耗和足够的成交样本");
+  if (pair.some(p => p.report?.daily?.some(d => !d.attributed))) return stop("日报归因尚未完成");
+  if ((a.report?.daily || b.report?.daily) && (!a.report || !b.report || !samePeriod(a.report, b.report))) {
+    return stop("请为两条计划导入日期一致的日报");
+  }
+  if (pair.some(p => !p.report || p.report.orders === null || p.report.sales === null || p.report.orders < minimum || p.report.spend <= 0)) return stop("等待有效消耗和足够的成交样本");
   if (pair.some(p => p.report!.spend >= p.budget)) return stop("有计划已用尽预算");
   const winner = cost(a) <= cost(b) ? 0 : 1;
   const best = pair[winner];

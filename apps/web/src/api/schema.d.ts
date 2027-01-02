@@ -450,6 +450,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getDeliveryWorkspace"];
+        put: operations["saveDeliveryWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/delivery/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadDeliveryVideo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/delivery/videos/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                hash: string;
+            };
+            cookie?: never;
+        };
+        get: operations["readDeliveryVideo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/delivery/qianchuan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listReportLookups"];
+        put?: never;
+        post: operations["lookupQianchuan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/films": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listFilms"];
+        put?: never;
+        post: operations["composeFilm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/canvas-jobs": {
         parameters: {
             query?: never;
@@ -2043,6 +2134,256 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DeliveryPlan: {
+            material?: {
+                advertiserId: string;
+                adId: string;
+                /** @constant */
+                zone: "Asia/Shanghai";
+                windowDays: number;
+                materialId: string;
+                name: string;
+                videoHash?: string;
+                transcript?: string;
+                /** Format: uuid */
+                analysisJob?: string;
+            };
+            iterations?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                created: string;
+                owner: string;
+                brief: string;
+                focus: string;
+                /** Format: date */
+                due: string;
+                delivered?: boolean;
+                variant?: string;
+                result?: {
+                    /** Format: date-time */
+                    savedAt: string;
+                    decision: string;
+                    note: string;
+                    before: components["schemas"]["DeliveryReport"];
+                    after: components["schemas"]["DeliveryReport"];
+                    target: number;
+                    minimum: number;
+                };
+            }[];
+            id: string;
+            name: string;
+            /** @enum {string} */
+            account: "dy-a" | "dy-b" | "ks" | "red";
+            /** @enum {string} */
+            status: "草稿" | "投放中" | "已暂停";
+            creativeId: string;
+            budget: number;
+            startDate?: string;
+            endDate?: string;
+            targetCost?: number;
+            copy?: string;
+            audience: string;
+            goal: string;
+            note?: string;
+            report?: components["schemas"]["DeliveryReport"];
+            automation?: {
+                /** @enum {string} */
+                approval: "已通过" | "审核中" | "已拒绝" | "待核实";
+                qualified: boolean;
+                landing: boolean;
+                words: string;
+                enabled: boolean;
+                strategy: {
+                    target: number | null;
+                    minimum: number | null;
+                    rate: number | null;
+                    limit: number | null;
+                    rollback: number | null;
+                };
+                history: string[];
+                rejection?: string;
+                originalId?: string;
+                optimization?: {
+                    baseline: components["schemas"]["DeliveryReport"];
+                    target: number;
+                    minimum: number;
+                    diagnosis: string;
+                    focus: string;
+                    brief: string;
+                    followUp?: {
+                        baseline?: components["schemas"]["DeliveryReport"];
+                        report: components["schemas"]["DeliveryReport"];
+                        sample: boolean;
+                        conclusion: string;
+                    };
+                };
+            };
+            business?: {
+                product: string;
+                destination: string;
+                price: number | null;
+                cost: number | null;
+                profit: number | null;
+                /** @enum {string} */
+                mode: "按利润计算" | "手动设置";
+                tracking: boolean;
+                inventory: boolean;
+            };
+            placement?: {
+                /** @enum {string} */
+                channel: "智能投放" | "信息流" | "搜索";
+                time: string;
+                keywords: string;
+                bidding: string;
+            };
+            /** Format: uuid */
+            clipJobId?: string;
+            annotations?: {
+                from: number;
+                to: number;
+                speech: string;
+                subtitle: string;
+                sellingPoint: string;
+            }[];
+            experiment?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** @enum {string} */
+                arm: "A" | "B";
+                group: 1 | 2;
+                buckets: number[];
+                checked: boolean;
+            };
+        };
+        DeliveryReport: {
+            spend: number;
+            sales: number | null;
+            views: number;
+            clicks: number;
+            orders: number | null;
+            refund?: number;
+            daily?: {
+                spend: number;
+                sales: number | null;
+                views: number;
+                clicks: number;
+                orders: number | null;
+                refund?: number;
+                date: string;
+                attributed: boolean;
+                qianchuan?: {
+                    advertiserId: string;
+                    adId: string;
+                    /** @constant */
+                    zone: "Asia/Shanghai";
+                    windowDays: number;
+                };
+                curve?: {
+                    second: number;
+                    viewers: number;
+                }[];
+                retention?: {
+                    starts: number;
+                    at3: number;
+                    at8: number;
+                    completed: number;
+                };
+            }[];
+        };
+        DeliveryVideo: {
+            hash: string;
+        };
+        DeliveryWorkspace: {
+            revision: number;
+            plans: components["schemas"]["DeliveryPlan"][];
+        };
+        FilmInput: {
+            versionId: string;
+            name: string;
+            /** @enum {string} */
+            ratio: "9:16" | "16:9" | "1:1";
+            shots: {
+                shotId: string;
+                seconds: number;
+                video: {
+                    /** @enum {string} */
+                    kind: "canvas" | "asset";
+                    /** Format: uuid */
+                    id: string;
+                };
+                audio?: {
+                    /** @enum {string} */
+                    kind: "canvas" | "asset";
+                    /** Format: uuid */
+                    id: string;
+                };
+                requireAudio?: boolean;
+                speech?: string;
+                sellingPoint?: string;
+                subtitle: string;
+            }[];
+        };
+        FilmList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                versionId: string;
+                status: components["schemas"]["JobStatus"];
+                progress: number;
+                seconds: number;
+                timeline?: components["schemas"]["FilmInput"];
+                hash?: string;
+                error?: string;
+                createdAt: string;
+            }[];
+        };
+        QianchuanQuery: {
+            planId: string;
+            date: string;
+            scope: {
+                advertiserId: string;
+                adId: string;
+                /** @constant */
+                zone: "Asia/Shanghai";
+                windowDays: number;
+            };
+        };
+        ReportHistory: {
+            items: components["schemas"]["ReportLookup"][];
+        };
+        ReportLookup: {
+            planId: string;
+            date: string;
+            scope: {
+                advertiserId: string;
+                adId: string;
+                /** @constant */
+                zone: "Asia/Shanghai";
+                windowDays: number;
+            };
+            /** Format: uuid */
+            traceId: string;
+            time: string;
+            issue?: string;
+            metrics?: {
+                spend: number;
+                sales: number | null;
+                views: number;
+                clicks: number;
+                orders: number | null;
+                refund?: number;
+            };
+        };
+        SaveDeliveryInput: {
+            revision: number;
+            plans: components["schemas"]["DeliveryPlan"][];
+            /** @enum {string} */
+            source: "migration" | "edit" | "csv";
+        };
         /** @enum {string} */
         PlatformTarget: "TAOBAO" | "JD" | "PDD" | "DOUYIN" | "AMAZON" | "SHOPIFY";
         /** @enum {string} */
@@ -2074,7 +2415,7 @@ export interface components {
         /** @enum {string} */
         CopywritingTarget: "PRODUCT_DESCRIPTION" | "PLANNING_INSTRUCTION" | "LISTING";
         /** @enum {string} */
-        JobType: "CANVAS" | "CREATIVE_ORCHESTRATE" | "CREATIVE_REVIEW" | "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
+        JobType: "FILM" | "CANVAS" | "CREATIVE_ORCHESTRATE" | "CREATIVE_REVIEW" | "PLAN" | "COPYWRITE" | "GENERATE" | "EXPORT" | "EDIT_PLAN" | "EDIT_GENERATE" | "LAYER_PLAN" | "LAYER_EXPORT" | "SUITE_FORGE" | "MODEL_CAST" | "PATTERN_EXTRACT" | "PATTERN_FORGE" | "PATTERN_DERIVE" | "PATTERN_VARIANT" | "PATTERN_TILE_CHECK" | "PRINT_PACK" | "PATTERN_DRAFT_GENERATE" | "PATTERN_DRAFT_EDIT" | "PATTERN_DRAFT_CUTOUT" | "PATTERN_DRAFT_PROCESS";
         /** @enum {string} */
         JobStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
         /** @enum {string} */
@@ -2125,8 +2466,8 @@ export interface components {
             supportsVisualReview?: boolean;
             contextWindowTokens?: number;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
-            /** @constant */
-            videoProtocol?: "ark";
+            /** @enum {string} */
+            videoProtocol?: "ark" | "muse";
             /** @constant */
             embeddingProtocol?: "openai_embeddings";
             embeddingDimensions?: number;
@@ -2153,8 +2494,8 @@ export interface components {
             supportsVisualReview?: boolean;
             contextWindowTokens?: number;
             imageApiKind: "openai_images" | "gemini" | "custom" | null;
-            /** @constant */
-            videoProtocol?: "ark";
+            /** @enum {string} */
+            videoProtocol?: "ark" | "muse";
             /** @constant */
             embeddingProtocol?: "openai_embeddings";
             embeddingDimensions?: number;
@@ -2193,6 +2534,11 @@ export interface components {
             nextCursor: string | null;
         };
         CanvasJobInput: {
+            materialReview?: {
+                planId: string;
+                hash: string;
+                seconds: number;
+            };
             /** @enum {string} */
             kind: "script" | "text" | "image" | "video";
             plan?: boolean;
@@ -2218,6 +2564,12 @@ export interface components {
                 description: string;
             }[];
             source?: {
+                /** @enum {string} */
+                kind: "asset" | "output" | "canvas";
+                /** Format: uuid */
+                id: string;
+            };
+            lastFrame?: {
                 /** @enum {string} */
                 kind: "asset" | "output" | "canvas";
                 /** Format: uuid */
@@ -2717,8 +3069,8 @@ export interface components {
             supportsVisualReview?: boolean;
             contextWindowTokens?: number;
             imageApiKind?: "openai_images" | "gemini" | "custom" | null;
-            /** @constant */
-            videoProtocol?: "ark";
+            /** @enum {string} */
+            videoProtocol?: "ark" | "muse";
             /** @constant */
             embeddingProtocol?: "openai_embeddings";
             embeddingDimensions?: number;
@@ -5535,6 +5887,220 @@ export interface operations {
                 };
             };
             409: components["responses"]["Conflict"];
+        };
+    };
+    getDeliveryWorkspace: {
+        parameters: {
+            query?: {
+                revision?: number;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Project delivery snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryWorkspace"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveDeliveryWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDeliveryInput"];
+            };
+        };
+        responses: {
+            /** @description Saved project delivery snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryWorkspace"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    uploadDeliveryVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Project-scoped video digest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryVideo"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+        };
+    };
+    readDeliveryVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Uploaded MP4. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                };
+            };
+            /** @description Requested MP4 byte range. */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listReportLookups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent lookups for this project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportHistory"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    lookupQianchuan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QianchuanQuery"];
+            };
+        };
+        responses: {
+            /** @description Read-only lookup result including any provider issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportLookup"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+        };
+    };
+    listFilms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Composition jobs and project films. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilmList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    composeFilm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilmInput"];
+            };
+        };
+        responses: {
+            /** @description Composition job accepted or reused. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
         };
     };
     createCanvasJob: {

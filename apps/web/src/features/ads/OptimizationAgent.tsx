@@ -3,11 +3,13 @@ import { ArrowRight, ArrowUpRight, Check, CircleAlert, Sparkles } from "lucide-r
 import { useState } from "react";
 import { Link } from "react-router";
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
-import { accountFor, cpa, ctr, money, number, type Creative, type Optimization, type Plan, type Report } from "./delivery";
+import { accountFor, cpa, ctr, money, number, samePeriod, type Creative, type Optimization, type Plan, type Report } from "./delivery";
 import { conclusion, conversion, diagnose } from "./diagnosis";
+import { followUpBaseline, needsFollowUp } from "./dailyReports";
 import { reviewIssues, settingsFor } from "./strategy";
 import { Poster } from "./CreativeBoard";
 import { estimatedProfit } from "./planning";
+import { sameAdvertiser } from "@ecomgen/contracts";
 import styles from "./OptimizationAgent.module.css";
 
 interface Props {
@@ -38,22 +40,27 @@ function Comparison({ baseline, result, target }: { baseline: Report; result?: R
   </div>;
 }
 
-function FollowUp({ draft, optimization, onSave, onAudit, onReport, local }: {
+function FollowUp({ draft, optimization, original, onSave, onAudit, onReport, local }: {
+  original?: Report;
   draft?: Plan; optimization: Optimization; onSave: (next: Optimization) => void;
   onAudit: () => void; onReport: () => void; local: boolean;
 }) {
-  const { baseline, target, minimum, followUp } = optimization;
+  const { target, minimum, followUp } = optimization;
   const example = { spend: 600, views: 20000, clicks: 800, orders: 27, sales: 0 };
   const [report, setReport] = useState<Report | undefined>(draft?.report ?? followUp?.report ?? (draft ? undefined : example));
   const [sample, setSample] = useState(!draft || (!draft.report && !!followUp?.sample));
   const [confirmed, setConfirmed] = useState(false);
-  const valid = report && report.spend > 0 && report.views > 0 && report.clicks <= report.views && report.orders <= report.clicks;
+  const baseline = !sample && original?.daily ? followUpBaseline(original, draft?.report) : optimization.baseline;
+  const valid = report && report.spend > 0 && report.views > 0 && report.clicks <= report.views && report.orders !== null && report.orders <= report.clicks;
   const delta = report && baseline.orders && report.orders && baseline.spend
     ? (report.spend * baseline.orders / (baseline.spend * report.orders) - 1) * 100 : undefined;
   const beforeProfit = draft?.business ? estimatedProfit(draft.business, baseline) : undefined;
   const afterProfit = draft?.business && report ? estimatedProfit(draft.business, report) : undefined;
-  const outcome = valid && report ? conclusion(baseline, report, target, minimum) : "";
-  const canSave = valid && (sample || confirmed);
+  const pending = !sample && (baseline.daily?.some(d => !d.attributed) || draft?.report?.daily?.some(d => !d.attributed));
+  const unmatched = !sample && (baseline.daily || draft?.report?.daily) && (!draft?.report || !samePeriod(baseline, draft.report));
+  const outcome = pending ? "等待两版订单归因完成" : unmatched ? "请导入与原版同期的新版日报" :
+    valid && report ? conclusion(baseline, report, target, minimum) : "";
+  const canSave = valid && !pending && !unmatched && (sample || confirmed);
   return <>
     <div className={styles.head}>
       <strong>{draft?.name ?? "新版效果预览"}</strong>
@@ -70,12 +77,12 @@ function FollowUp({ draft, optimization, onSave, onAudit, onReport, local }: {
     </div>
     {report ? <>
       <div className={styles.inputs}>{(Object.keys(reportFields) as Array<keyof typeof reportFields>).map(key =>
-        <label key={key}>{reportFields[key]}<InputNumber value={report[key]} min={0} max={1000000000}
+        <label key={key}>{reportFields[key]}<InputNumber disabled={!sample && !!draft?.report?.daily} value={report[key]} min={0} max={1000000000}
           precision={key === "spend" ? 2 : 0} onChange={value => {
             setReport({ ...report, [key]: value ?? 0 });
             setConfirmed(false);
           }} /></label>)}
-        {draft?.business && <label>成交金额（元）<InputNumber min={0} max={1000000000} precision={2}
+        {draft?.business && <label>成交金额（元）<InputNumber disabled={!sample && !!draft?.report?.daily} min={0} max={1000000000} precision={2}
           value={report.sales} onChange={value => {
             setReport({ ...report, sales: value ?? 0 });
             setConfirmed(false);
@@ -84,6 +91,7 @@ function FollowUp({ draft, optimization, onSave, onAudit, onReport, local }: {
       <span>{sample ? "示例复查 · 独立于投放报表，审核状态保持不变" : "复查数据仅用于版本对比"}</span>
       {!sample && <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>两版统计周期、受众和归因口径一致</Checkbox>}
       {!valid && <span role="alert">请检查消耗和曝光，点击不能超过曝光，订单不能超过点击。</span>}
+      {baseline.daily && !sample && <span>按新版投放日期匹配，原版覆盖 {baseline.daily.length} 天，新版 {draft?.report?.daily?.length ?? 0} 天。</span>}
       <Comparison baseline={baseline} target={target} result={report} />
       {valid && <div className={styles.verdict}>
         <span>{sample ? "示例结论" : "复查结论"} · 目标 {money(target)} / 单 · 最少 {minimum} 单</span>
@@ -92,7 +100,7 @@ function FollowUp({ draft, optimization, onSave, onAudit, onReport, local }: {
         {delta !== undefined && <span>每单成本 {cpa(baseline)} → {cpa(report)}（{delta > 0 ? "+" : ""}{delta.toFixed(1)}%）</span>}
       </div>}
       {draft && <Button type="primary" disabled={!canSave} onClick={() => onSave({
-        ...optimization, followUp: { report, sample, conclusion: outcome },
+        ...optimization, followUp: { report, baseline, sample, conclusion: outcome },
       })}>保存复查结论</Button>}
     </> : <div className={styles.callout}>
       <b>等待新版投放数据</b>
@@ -124,14 +132,14 @@ export function OptimizationAgent({ plan, plans, creatives, project, onSave, onA
     {source && <Button onClick={() => onReport(source)}>录入投放数据</Button>}
   </div>;
   const target = saved?.target ?? analysis.target;
-  const eligible = baseline.views > 0 && baseline.spend > 0 && baseline.clicks <= baseline.views && baseline.orders <= baseline.clicks;
+  const eligible = baseline.views > 0 && baseline.spend > 0 && baseline.clicks <= baseline.views && baseline.orders !== null && baseline.orders <= baseline.clicks;
   const diagnosis = saved?.diagnosis ?? analysis.reason + analysis.evidence;
   const preview = { baseline, target, minimum: analysis.minimum, brief, diagnosis, focus: analysis.focus };
   const originalCopy = source.copy || original?.name || "";
   const rewrite = !project && source.creativeId === "camera" ? "街头摄影爱好者，带上复古微单，捕捉转角的光影。" :
     !project && source.creativeId === "trail" ? "山路起伏，先看越野跑鞋的鞋底细节。" :
     !project && source.creativeId === "audio" ? "地铁通勤，戴上耳机听完这一集播客。" :
-    (analysis.focus === "开场吸引力" ? "出发前，先看看这个细节。" : "你会在哪个场景用到它？") + originalCopy;
+    (analysis.focus === "0–3 秒 留存" ? "出发前，先看看这个细节。" : "你会在哪个场景用到它？") + originalCopy;
   const sourceName = source.name;
   const canCreate = confirmed && !alerts.length && !!brief.trim() && !!copy.trim() &&
     (creativeId !== source.creativeId || copy.trim() !== (source.copy ?? "").trim());
@@ -139,7 +147,7 @@ export function OptimizationAgent({ plan, plans, creatives, project, onSave, onA
     if (!canCreate || !source || !baseline || !analysis || !creativeId || child) return;
     const draft: Plan = {
       ...source, id: crypto.randomUUID(), name: source.name + " · 改版", status: "草稿",
-      creativeId, copy: copy.trim(), note: brief.trim(), report: undefined,
+      creativeId, copy: copy.trim(), note: brief.trim(), report: undefined, material: undefined, iterations: undefined, experiment: undefined, annotations: undefined,
       automation: { ...cfg, originalId: source.id, approval: "待核实", qualified: false, landing: false, enabled: false,
         history: ["投放优化 Agent · 已创建改版任务，等待审核"],
         optimization: { ...preview, brief: brief.trim() },
@@ -165,7 +173,7 @@ export function OptimizationAgent({ plan, plans, creatives, project, onSave, onA
       </div>
       <div className={styles.head}><b>{sourceName}</b><span>{accountFor(source.account).platform} · {source.audience}</span></div>
       <div className={styles.funnel}>{[["曝光", baseline.views], ["点击", baseline.clicks], ["成交", baseline.orders]].map(([label, n]) =>
-        <div key={label}><span>{label}</span><strong>{number(Number(n))}</strong></div>)}</div>
+        <div key={label}><span>{label}</span><strong>{n === null ? "—" : number(Number(n))}</strong></div>)}</div>
       <div className={styles.callout}>
         <strong>优先验证 · {saved?.focus ?? analysis.focus}</strong>
         <p>{diagnosis}</p>
@@ -200,13 +208,15 @@ export function OptimizationAgent({ plan, plans, creatives, project, onSave, onA
       </>}
     </>}
     {step === 2 && <>
-      <FollowUp draft={child} optimization={saved ?? preview} local={!!project} onAudit={() => child && onAudit(child)} onReport={() => child && onReport(child)}
+      {child && !sameAdvertiser(source, child) ? <p>账户或归因口径不同，请核对两版报表。</p> :
+      <FollowUp draft={child} original={source.report} optimization={saved ?? preview} local={!!project} onAudit={() => child && onAudit(child)} onReport={() => child && onReport(child)}
         onSave={optimization => child && onSave(plans.map(p => p.id === child.id ? { ...p,
-          automation: { ...settingsFor(p), optimization, history: ["复查 · " + optimization.followUp?.conclusion, ...settingsFor(p).history] } } : p))} />
-      {saved?.followUp && <span role="status">已保存{saved.followUp.sample ? "示例" : ""}复查 · {saved.followUp.conclusion}</span>}
+          automation: { ...settingsFor(p), optimization, history: ["复查 · " + optimization.followUp?.conclusion, ...settingsFor(p).history] } } : p))} />}
+      {saved?.followUp && child && <span role="status">{!saved.followUp.sample && needsFollowUp(child, source)
+        ? "日报已修订，请重新确认复查结论" : "已保存" + (saved.followUp.sample ? "示例" : "") + "复查 · " + saved.followUp.conclusion}</span>}
       {!child && <Button onClick={() => setStep(1)}>返回改版 · 未创建草稿</Button>}
     </>}
-    {project && child && <Link to={"/projects/" + encodeURIComponent(project.id) + "?mode=tvc&view=canvas&review=" + encodeURIComponent(child.id)}>
+    {project && child && <Link to={"/projects/" + encodeURIComponent(project.id) + "?mode=tvc&view=shots&review=" + encodeURIComponent(child.id)}>
       带改版要求回工作台 <ArrowUpRight size={14} /></Link>}
   </div>;
 }

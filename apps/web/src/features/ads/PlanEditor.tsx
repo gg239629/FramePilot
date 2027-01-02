@@ -9,7 +9,7 @@ import ui from "./PlanEditor.module.css";
 import styles from "./Delivery.module.css";
 
 export function Thumbnail({ creative }: { creative?: Creative }) {
-  if (!creative) return <span className={styles.thumb}><Image size={18} /></span>;
+  if (!creative?.url) return <span className={styles.thumb} title="尚未关联文件"><Image size={18} /></span>;
   return <span className={styles.thumb}>
     {creative.video ? <video src={creative.url} muted preload="metadata" /> :
       <img src={creative.url} alt="" style={{ objectPosition: creative.position }} />}

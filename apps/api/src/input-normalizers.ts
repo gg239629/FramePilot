@@ -90,7 +90,7 @@ export function normalizeModels(value: unknown): ModelDefinition[] {
     const imageApiKind = entry.imageApiKind === "openai_images" || entry.imageApiKind === "gemini" || entry.imageApiKind === "custom" ? entry.imageApiKind : null;
     // 分割协议从 contracts 注册表派生；与 imageApiKind、videoProtocol、embeddingProtocol 互斥
     const segmentationProtocol = isSegmentationProtocol(entry.segmentationProtocol) ? entry.segmentationProtocol : undefined;
-    const videoProtocol = entry.videoProtocol === "ark" ? "ark" as const : undefined;
+    const videoProtocol = entry.videoProtocol === "ark" || entry.videoProtocol === "muse" ? entry.videoProtocol : undefined;
     const embeddingProtocol = entry.embeddingProtocol === "openai_embeddings" ? "openai_embeddings" as const : undefined;
     const activeKinds = [imageApiKind, segmentationProtocol, videoProtocol, embeddingProtocol].filter(Boolean);
     if (activeKinds.length > 1) {

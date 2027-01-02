@@ -149,7 +149,7 @@
 .badge {
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(13, 13, 15, 0.72);
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent);
   border: 1px solid var(--line-1);
   font-size: 11px;
   color: var(--text-2);
@@ -167,7 +167,7 @@
   height: 24px;
   border-radius: 50%;
   border: 1px solid var(--line-1);
-  background: rgba(13, 13, 15, 0.72);
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent);
   color: var(--text-2);
   cursor: pointer;
   backdrop-filter: blur(2px);

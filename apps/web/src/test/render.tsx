@@ -1,12 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderOptions } from "@testing-library/react";
-import { App as AntdApp, ConfigProvider } from "antd";
-import zhCN from "antd/locale/zh_CN";
 import { MotionConfig } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 
-import { antdTheme } from "../design/antdTheme";
+import { AppearanceProvider } from "../design/AppearanceProvider";
 
 interface Options extends Omit<RenderOptions, "wrapper"> {
   initialEntries?: string[];
@@ -25,13 +23,11 @@ export function renderWithProviders(ui: ReactElement, options?: Options) {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
-        <ConfigProvider theme={antdTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
-          <AntdApp>
-            <MotionConfig reducedMotion="always">
-              <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
-            </MotionConfig>
-          </AntdApp>
-        </ConfigProvider>
+        <AppearanceProvider>
+          <MotionConfig reducedMotion="always">
+            <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
+          </MotionConfig>
+        </AppearanceProvider>
       </QueryClientProvider>
     );
   }

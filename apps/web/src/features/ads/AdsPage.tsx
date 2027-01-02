@@ -29,7 +29,7 @@ function DeliveryWorkspace() {
         {(params.get("tab") === "plans" || params.has("media") || params.has("review")) && <div className={styles.head} data-section="recommendation">
           <div className={styles.title}>
             <h1>广告投放</h1>
-            <span className={styles.badge}>前端预览</span>
+            <span className={styles.badge}>模拟投放</span>
           </div>
         </div>}
         <Recommendation project={project.data} loading={project.isPending && Boolean(projectId)} />

@@ -1,5 +1,8 @@
 import { App, Button, Drawer, Input, Modal } from "antd";
-import { Archive, ArrowUpRight, Clapperboard, Images, Plus, Trash2 } from "lucide-react";
+import {
+  Archive, ArrowUpRight, ChartNoAxesCombined, Clapperboard, FolderOpen, Images,
+  LayoutGrid, List, PanelsTopLeft, Plus, ScanFace, Search, Trash2,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -15,8 +18,10 @@ import { saveWorkbenchMode } from "../workbench/tvcStore";
 import styles from "./HomePage.module.css";
 
 const tools = [
-  { label: "广告投放", description: "管理投放计划，复盘素材表现", path: "/ads/recommendation" },
-  { label: "套图工坊", description: "从参考图提炼创意模板", path: "/suite-forge" },
+  { label: "广告投放", description: "导入报表，复盘素材表现", path: "/ads/recommendation", icon: ChartNoAxesCombined },
+  { label: "资产库", description: "管理图片与视频素材", path: "/library", icon: FolderOpen },
+  { label: "套图工坊", description: "从参考图提炼创意模板", path: "/suite-forge", icon: PanelsTopLeft },
+  { label: "模特库", description: "管理模特形象与参考图", path: "/models", icon: ScanFace },
 ];
 
 export function HomePage() {
@@ -24,6 +29,8 @@ export function HomePage() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [newMode, setNewMode] = useState<"kv" | "tvc">();
   const [name, setName] = useState("");
+  const [search, setSearch] = useState("");
+  const [listView, setListView] = useState(false);
   const { modal, notification } = App.useApp();
   const navigate = useNavigate();
   const projects = useProjects();
@@ -33,6 +40,10 @@ export function HomePage() {
   const archiveProject = useArchiveProject();
   const deleteProject = useDeleteProject();
   const items = projects.data?.items ?? [];
+  const keyword = search.trim().toLocaleLowerCase();
+  const visibleItems = keyword
+    ? items.filter(({ name, category }) => [name, category].some((text) => text?.toLocaleLowerCase().includes(keyword)))
+    : items;
   const empty = !projects.isPending && items.length === 0;
   const archivedItems = archivedProjects.data?.items ?? [];
 
@@ -106,26 +117,31 @@ export function HomePage() {
 
       <motion.main className={styles.main} variants={staggerContainer} initial="hidden" animate="visible">
         <motion.section className={styles.hero} variants={fadeUp}>
+          <div className={styles.showcase} aria-hidden>
+            <div className={styles.camera} />
+            <div className={styles.fragrance} />
+            <div className={styles.headphones} />
+          </div>
           <h1 className={styles.headline}>广告创意工作台</h1>
           <p className={styles.lede}>上传一张商品图，用 AI 制作电商套图和广告视频。</p>
           <div className={styles.ctaRow}>
-            <button
-              type="button"
-              className={styles.videoAction}
-              disabled={providers.isPending || createProject.isPending}
-              onClick={() => { setName(""); setNewMode("tvc"); }}
-            >
-              <Clapperboard size={18} /> 视频生成
-            </button>
             <Button
-              className={styles.newProject}
+              type="primary"
               size="large"
-              icon={<Plus size={16} strokeWidth={1.75} />}
+              icon={<Plus size={18} />}
               loading={createProject.isPending}
               disabled={providers.isPending}
               onClick={() => { setName(""); setNewMode("kv"); }}
             >
               新建项目
+            </Button>
+            <Button
+              size="large"
+              icon={<Clapperboard size={17} />}
+              disabled={providers.isPending || createProject.isPending}
+              onClick={() => { setName(""); setNewMode("tvc"); }}
+            >
+              视频生成
             </Button>
           </div>
         </motion.section>
@@ -133,9 +149,12 @@ export function HomePage() {
         <motion.section className={styles.tools} variants={fadeUp} aria-label="常用工具">
           {tools.map((tool) => (
             <Link key={tool.path} to={tool.path} className={styles.tool}>
-              <h2>{tool.label}</h2>
-              <span>{tool.description}</span>
-              <ArrowUpRight size={20} aria-hidden />
+              <span className={styles.toolIcon}><tool.icon size={23} strokeWidth={1.8} aria-hidden /></span>
+              <div>
+                <h2>{tool.label}</h2>
+                <span>{tool.description}</span>
+              </div>
+              <ArrowUpRight size={16} aria-hidden />
             </Link>
           ))}
         </motion.section>
@@ -143,16 +162,30 @@ export function HomePage() {
         <motion.section className={styles.gallery} variants={fadeUp} aria-label="项目画廊">
           <div className={styles.galleryHeader}>
             <div className={styles.galleryHeading}>
-              <p className={styles.galleryTitle}>项目画廊</p>
-              <span className={styles.galleryCount}>{projects.isPending ? "正在加载项目…" : `${items.length} 个活跃项目`}</span>
+              <h2 className={styles.galleryTitle}>项目画廊</h2>
+              {!projects.isError && <span className={styles.galleryCount} aria-live="polite">
+                {projects.isPending ? "加载中…" : keyword ? `${visibleItems.length} / ${items.length}` : items.length}
+              </span>}
             </div>
-            <Button
-              type="text"
-              icon={<Archive size={15} strokeWidth={1.75} />}
-              onClick={() => setArchiveOpen(true)}
-            >
-              已归档{archivedItems.length > 0 ? ` ${archivedItems.length}` : ""}
-            </Button>
+            <div className={styles.galleryActions}>
+              {items.length > 0 && (
+                <Input allowClear prefix={<Search size={15} />} placeholder="搜索项目或类目" aria-label="搜索项目或类目"
+                  value={search} onChange={(event) => setSearch(event.target.value)} />
+              )}
+              <Button icon={<Archive size={15} />} onClick={() => setArchiveOpen(true)}>
+                已归档{archivedItems.length > 0 ? ` ${archivedItems.length}` : ""}
+              </Button>
+              {items.length > 0 && (
+                <div className={styles.view} role="group" aria-label="项目视图">
+                  <button type="button" aria-label="网格视图" aria-pressed={!listView} onClick={() => setListView(false)}>
+                    <LayoutGrid size={16} />
+                  </button>
+                  <button type="button" aria-label="列表视图" aria-pressed={listView} onClick={() => setListView(true)}>
+                    <List size={17} />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           {projects.isError ? (
             <div className={styles.galleryInner}>
@@ -160,16 +193,24 @@ export function HomePage() {
               <p className={styles.galleryHint}>{errorText(projects.error)}</p>
               <Button onClick={() => void projects.refetch()}>重试</Button>
             </div>
+          ) : projects.isPending ? (
+            <div className={styles.loading} aria-hidden><span /><span /><span /><span /></div>
           ) : empty ? (
             <div className={styles.galleryInner}>
               <Images size={20} strokeWidth={1.5} aria-hidden className={styles.galleryIcon} />
               <p className={styles.galleryTitle}>项目画廊 · 暂无项目</p>
               <p className={styles.galleryHint}>新建项目制作电商套图，或点击「视频生成」创建视频项目。</p>
             </div>
+          ) : !visibleItems.length ? (
+            <div className={styles.galleryInner}>
+              <p className={styles.galleryTitle}>未找到匹配的项目</p>
+              <Button type="link" onClick={() => setSearch("")}>清除搜索</Button>
+            </div>
           ) : (
-            <div className={styles.grid}>
-              {items.map((project) => (
-                <ProjectCard key={project.id} project={project} onArchiveChange={(archived) => void changeArchive(project.id, archived)} />
+            <div className={listView ? styles.list : styles.grid}>
+              {visibleItems.map((project) => (
+                <ProjectCard key={project.id} project={project} listView={listView}
+                  onArchiveChange={(archived) => void changeArchive(project.id, archived)} />
               ))}
             </div>
           )}
@@ -187,7 +228,7 @@ export function HomePage() {
         okButtonProps={{ disabled: !name.trim() }}
         closable={!createProject.isPending}
         cancelButtonProps={{ disabled: createProject.isPending }}
-        maskClosable={!createProject.isPending}
+        mask={{ closable: !createProject.isPending }}
         keyboard={!createProject.isPending}
         destroyOnHidden
       >

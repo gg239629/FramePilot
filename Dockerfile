@@ -13,6 +13,9 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm build
 
 FROM node:22-bookworm-slim
+RUN apt-get -o Acquire::Retries=5 update \
+  && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg fonts-noto-cjk \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app /app

@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { Route, Routes, useParams } from "react-router";
+import { Route, Routes, useLocation, useParams } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { ASSET_ID, OUTPUT_ID, OUTPUT_ID_B, PROJECT_FIXTURE } from "../../test/msw/fixtures";
@@ -11,11 +11,47 @@ import { renderWithProviders } from "../../test/render";
 import { HomePage } from "./HomePage";
 
 describe("首页 · 项目画廊", () => {
+  it("切换外观时保留搜索条件与列表视图，并记住主题选择", async () => {
+    const user = userEvent.setup();
+    server.use(http.get(`${BASE}/projects`, () => HttpResponse.json({
+      items: [PROJECT_FIXTURE, { ...PROJECT_FIXTURE, id: "second", name: "通勤杯", category: "家居" }],
+      nextCursor: null,
+    })));
+    const previous = document.documentElement.dataset.theme;
+    try {
+      document.documentElement.dataset.theme = "light";
+      renderWithProviders(<HomePage />);
+      const search = await screen.findByRole("textbox", { name: "搜索项目或类目" });
+      await user.type(search, "家居");
+      await user.click(screen.getByRole("button", { name: "列表视图" }));
+      await user.click(screen.getByRole("button", { name: "夜间模式" }));
+      expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+      expect(localStorage.getItem("framepilot.theme")).toBe("dark");
+      expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("通勤杯")).toBeInTheDocument();
+      expect(screen.queryByText(PROJECT_FIXTURE.name)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "日间模式" }));
+      expect(document.documentElement).toHaveAttribute("data-theme", "light");
+      expect(localStorage.getItem("framepilot.theme")).toBe("light");
+      await user.clear(search);
+      expect(screen.getByText(PROJECT_FIXTURE.name)).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem("framepilot.theme");
+      if (previous) document.documentElement.dataset.theme = previous;
+      else delete document.documentElement.dataset.theme;
+    }
+  });
+
   it("渲染品牌区、健康指示与设置入口", async () => {
     const user = userEvent.setup();
     renderWithProviders(<HomePage />);
 
+    expect(screen.getByRole("heading", { name: "广告创意工作台" })).toBeInTheDocument();
     expect(screen.getByText(/上传一张商品图/)).toBeInTheDocument();
+    const navigation = screen.getByRole("navigation", { name: "全局导航" });
+    expect(Array.from(navigation.querySelectorAll("a"), link => link.getAttribute("href"))).toEqual([
+      "/", "/ads/recommendation", "/library", "/suite-forge", "/patterns", "/models",
+    ]);
     expect(await screen.findByText("项目画廊 · 暂无项目")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "已归档" })).toBeInTheDocument();
     expect(await screen.findByText("API 已连接")).toBeInTheDocument();
@@ -44,7 +80,7 @@ describe("首页 · 项目画廊", () => {
       ),
     );
     renderWithProviders(<HomePage />);
-    expect(await screen.findByRole("link", { name: /无线耳机 SPU/ })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /无线耳机 SPU/ })).toHaveAttribute("href", `/projects/${PROJECT_FIXTURE.id}`);
     expect(screen.queryByText("项目画廊 · 暂无项目")).not.toBeInTheDocument();
     // 卡片不展示平台与模式标签
     expect(screen.queryByText("国内平台")).not.toBeInTheDocument();
@@ -100,7 +136,8 @@ describe("首页 · 项目画廊", () => {
 
 function ProjectRouteProbe() {
   const { projectId } = useParams();
-  return <div>工作台占位 {projectId}</div>;
+  const { search } = useLocation();
+  return <div>工作台占位 {projectId}{search}</div>;
 }
 
 describe("首页 · 一键创建", () => {
@@ -138,7 +175,8 @@ describe("首页 · 一键创建", () => {
         imageModelId: "gpt-image-1",
       });
     });
-    expect(await screen.findByText(/工作台占位/)).toBeInTheDocument();
+    const target = entry === "视频生成" ? "?mode=tvc&view=canvas" : "?mode=kv&view=setup";
+    expect(await screen.findByText(/工作台占位/)).toHaveTextContent(`${PROJECT_FIXTURE.id}${target}`);
   });
 
   it("无可用模型对时打开设置且不创建项目", async () => {

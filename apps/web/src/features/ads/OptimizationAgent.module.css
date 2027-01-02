@@ -15,7 +15,7 @@
 .agent nav button:disabled { opacity: .48; cursor: default; }
 .agent nav button[aria-current] { color: var(--accent-hover); background: var(--accent-subtle); font-weight: 600; }
 .agent nav b { font-size: 12px; }
-.agent nav svg { color: #75d8bc; }
+.agent nav svg { color: var(--success); }
 .agent nav button:focus-visible { outline: 2px solid var(--accent); }
 .signal, .funnel, .compare > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
 .signal, .compare, .funnel, .callout, .verdict { border: 1px solid var(--line-1); border-radius: 12px; background: var(--bg-1); }
@@ -38,10 +38,10 @@
 .inputs :global(.ant-input-number) { width: 100%; }
 .compare > div { padding: 12px 16px; }
 .compare > div + div { border-top: 1px solid var(--line-1); }
-.compare > div > :last-child { color: #79d9bf; }
+.compare > div > :last-child { color: var(--success); }
 .verdict { border-color: #79d9bf3b; background: #79d9bf0a; }
-.verdict strong { color: #79d9bf; }
-.agent :global(.ant-btn-primary:not(:disabled)) span { color: #1c120d; font-weight: 600; }
+.verdict strong { color: var(--success); }
+.agent :global(.ant-btn-primary:not(:disabled)) span { color: var(--on-accent); font-weight: 600; }
 @media (max-width: 480px) {
   .agent nav button { font-size: 12px; gap: 4px; }
   .signal > div, .funnel > div { padding: 0 8px; }

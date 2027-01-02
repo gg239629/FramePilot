@@ -95,7 +95,7 @@ export function TvcShotsStage({
     state.versions.find((v) => v.id === state.activeVersionId) ?? state.versions[0]!;
 
   const choices = canvasModels(providers, detail);
-  const { run, running } = useCanvasRunner(detail, state, onChange);
+  const { run, running } = useCanvasRunner(detail, state, onChange, choices.video);
   const upload = useUploadAsset();
   const [aiNote, setAiNote] = useState("");
   const [pickerShotId, setPickerShotId] = useState<string | null>(null);

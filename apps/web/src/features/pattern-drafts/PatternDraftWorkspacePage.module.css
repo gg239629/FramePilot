@@ -23,9 +23,9 @@
   font-size: 12px;
   opacity: 0.75;
 }
-.saveState[data-state="saving"] { color: #c9a24f; }
+.saveState[data-state="saving"] { color: var(--warning); }
 .saveState[data-state="error"],
-.saveState[data-state="conflict"] { color: #d95f4d; }
+.saveState[data-state="conflict"] { color: var(--danger); }
 
 .body {
   display: grid;
@@ -176,7 +176,7 @@
   padding: 0;
   border: 0;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.62);
+  background: color-mix(in srgb, var(--bg-1) 95%, transparent);
   color: var(--text-2);
   cursor: pointer;
   opacity: 0;
@@ -211,7 +211,7 @@
   line-height: 16px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(0, 0, 0, 0.62);
+  background: color-mix(in srgb, var(--bg-1) 95%, transparent);
 }
 .candIndex { left: 4px; bottom: 4px; color: var(--text-1); }
 .candSeam { right: 4px; top: 4px; color: var(--success); }

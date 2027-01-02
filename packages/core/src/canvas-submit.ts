@@ -4,6 +4,7 @@ import type { CanvasJobInput, CreativeStep, CreativeStepName, ModelDefinition } 
 import type { SqliteDatabase } from "./database.js";
 import type { LocalAssetStore } from "./files.js";
 import { requestFingerprint } from "./fingerprint.js";
+import { readDelivery } from "./delivery.js";
 import type { EcomRepository, JobRecord } from "./repository.js";
 
 export class CanvasSubmitError extends Error {
@@ -100,7 +101,7 @@ export function submitCanvasJob(params: SubmitCanvasJobParams): SubmitCanvasJobR
   const supported = Boolean(
     model && (
       input.kind === "video"
-        ? model.videoProtocol === "ark"
+        ? model.videoProtocol === "ark" || model.videoProtocol === "muse"
         : input.kind === "image"
           ? model.imageApiKind === "gemini" || model.imageApiKind === "openai_images"
           : !model.videoProtocol && !model.imageApiKind && !model.segmentationProtocol && !model.embeddingProtocol
@@ -108,6 +109,12 @@ export function submitCanvasJob(params: SubmitCanvasJobParams): SubmitCanvasJobR
   );
   if (!supported || !provider || !model) {
     throw new CanvasSubmitError(422, "CAPABILITY_UNSUPPORTED", "请在设置中选择与节点类型匹配的模型");
+  }
+  if (input.kind === "video" && model.videoProtocol === "muse" && (input.duration < 4 || input.duration > 30)) {
+    throw new CanvasSubmitError(400, "VALIDATION_ERROR", "Muse 视频时长须为 4 至 30 秒");
+  }
+  if (input.kind === "text" && input.references?.length && !model.supportsVision) {
+    throw new CanvasSubmitError(422, "CAPABILITY_UNSUPPORTED", "图片转文字需要支持视觉输入的推理模型，请在模型设置中检查「视觉」能力");
   }
   if (input.imageResolution && !imageParamSupportFor(model.id, model.imageApiKind ?? null).resolutionTiers.includes(input.imageResolution)) {
     throw new CanvasSubmitError(422, "CAPABILITY_UNSUPPORTED", "该模型不支持所选分辨率");
@@ -117,9 +124,23 @@ export function submitCanvasJob(params: SubmitCanvasJobParams): SubmitCanvasJobR
     throw new CanvasSubmitError(400, "VALIDATION_ERROR", "生成参数与节点类型不匹配");
   }
   if ((input.source && (input.references || input.kind === "script" || input.kind === "text")) || (input.kind === "video" && input.references)) {
-    throw new CanvasSubmitError(400, "VALIDATION_ERROR", "请为视频选择一张首帧，为剧本或画面选择参考素材");
+    throw new CanvasSubmitError(400, "VALIDATION_ERROR", "视频请使用首尾帧，剧本和画面请使用参考素材");
   }
-  for (const reference of input.references ?? (input.source ? [input.source] : [])) {
+  if (input.lastFrame && (input.kind !== "video" || !input.source)) {
+    throw new CanvasSubmitError(400, "VALIDATION_ERROR", "尾帧仅用于视频，请先指定首帧");
+  }
+  if (input.materialReview) {
+    const review = input.materialReview;
+    const plan = readDelivery(database, projectId).plans.find(item => item.id === review.planId);
+    if (input.kind !== "text" || input.plan || input.references || !model.supportsVision) {
+      throw new CanvasSubmitError(422, "CAPABILITY_UNSUPPORTED", "素材复盘需要视觉推理模型");
+    }
+    if (plan?.material?.videoHash !== review.hash) {
+      throw new CanvasSubmitError(400, "VALIDATION_ERROR", "请先保存本项目的素材与视频关联");
+    }
+  }
+  const frames = [input.source, input.lastFrame].filter((frame) => frame !== undefined);
+  for (const reference of input.references ?? frames) {
     if (!repository.canvasReferencePath(projectId, reference, storage)) {
       throw new CanvasSubmitError(400, "VALIDATION_ERROR", "参考图片已失效或不属于当前项目，请重新选择");
     }

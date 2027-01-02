@@ -4,16 +4,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    // 在加载样式和 React 前确定主题，避免刷新时出现反色闪屏。
+    let savedMode;
+    try { savedMode = localStorage.getItem("framepilot.theme"); } catch {}
+    document.documentElement.dataset.theme = savedMode === "light" || savedMode === "dark"
+      ? savedMode
+      : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  </script>
   <title>FramePilot · 广告创意工作台</title>
   <link rel="icon" href="/framepilot.png" type="image/png" />
   <style>
-    /* 首屏防白闪：与 tokens.css 的 --bg-0/--text-1 保持一致 */
-    html,
-    body {
-      background: #0d0d0f;
-      color: #edece6;
-    }
+    html { background: #0e1420; color-scheme: dark; }
+    html[data-theme="light"] { background: #f5f7fb; color-scheme: light; }
   </style>
 </head>
 

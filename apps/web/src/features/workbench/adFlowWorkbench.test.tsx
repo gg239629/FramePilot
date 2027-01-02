@@ -19,7 +19,7 @@ import {
 import { BASE, PROVIDER_FIXTURE } from "../../test/msw/handlers";
 import { server } from "../../test/msw/server";
 import { renderWithProviders } from "../../test/render";
-import { planKey, type Plan } from "../ads/delivery";
+import { planKey, projectCreatives, type Plan } from "../ads/delivery";
 import { aiPlanAdCampaign } from "./adFlowEngine";
 import { WorkbenchPage } from "./WorkbenchPage";
 import { createInitialTvcState, saveProjectTvcState } from "./tvcStore";
@@ -513,6 +513,13 @@ describe("电商广告创作流（方案 A）端到端交互", () => {
       updatedAt: "2026-12-01T00:00:00.000Z",
     };
 
+    const selection = projectCreatives(detail, [run as unknown as import("../../api/hooks/useCreativeRuns").CreativeRun]);
+    const selectedIds = selection.map(c => c.shotId);
+    expect(selectedIds).toContain(master.shots[1]!.id);
+    expect(selectedIds).toContain(hookB.shots[1]!.id);
+    expect(selectedIds).not.toContain(master.shots[2]!.id);
+    expect(selectedIds).not.toContain(hookB.shots[2]!.id);
+    expect(projectCreatives(detail, undefined).some(c => c.shotId)).toBe(false);
     setupAdFlowWorkbench({ query: "?mode=tvc&view=synthesis", runs: [run] });
 
     await screen.findByLabelText("多版本投放打包");

@@ -30,7 +30,7 @@ interface ModelFormRow {
   supportsVisualReview?: boolean;
   embeddingDimensions?: number;
   /** 表单哨兵值："" 表示推理模型；生图 kind 提交为 imageApiKind，分割 kind 提交为 segmentationProtocol，embedding 为 openai_embeddings */
-  kind: "" | "ark" | "openai_embeddings" | ImageApiKindValue | SegmentationKindValue;
+  kind: "" | "ark" | "muse" | "openai_embeddings" | ImageApiKindValue | SegmentationKindValue;
 }
 
 interface ProviderFormValues {
@@ -90,8 +90,8 @@ function toModelCapability(row: ModelFormRow): ModelCapability {
         embeddingProtocol: "openai_embeddings" as const,
         ...(Number.isInteger(dims) && dims >= 16 ? { embeddingDimensions: dims } : {}),
       }
-      : row.kind === "ark"
-        ? { imageApiKind: null, videoProtocol: "ark" as const }
+      : row.kind === "ark" || row.kind === "muse"
+        ? { imageApiKind: null, videoProtocol: row.kind }
         : isSegmentationKind(row.kind)
           ? { imageApiKind: null, segmentationProtocol: row.kind }
           : { imageApiKind: row.kind === "" ? null : row.kind }),
@@ -432,6 +432,7 @@ export function ProviderFormView({ view, onDone }: Props) {
                           { value: "", label: "无（推理 / 视觉评审）" },
                           { value: "openai_embeddings", label: "向量 · Embedding (OpenAI)" },
                           { value: "ark", label: "视频 · 火山方舟（Seedance）" },
+                          { value: "muse", label: "视频 · Muse（muse2api）" },
                           {
                             label: "生图",
                             options: [
@@ -447,11 +448,11 @@ export function ProviderFormView({ view, onDone }: Props) {
                         ]}
                       />
                     </Form.Item>
-                    <Tooltip title={kind === "ark" ? "视频模型在画布中运行，Base URL 请填写 https://ark.cn-beijing.volces.com/api/v3" : persisted && !connectionChanged ? "仅检测连通性，不消耗生图额度" : "保存后可测试"}>
+                    <Tooltip title={kind === "muse" ? "Muse 视频在画布中运行，Base URL 使用 muse2api 的 /v1 地址" : kind === "ark" ? "视频模型在画布中运行，Base URL 请填写 https://ark.cn-beijing.volces.com/api/v3" : persisted && !connectionChanged ? "仅检测连通性，不消耗生图额度" : "保存后可测试"}>
                       <Button
                         size="small"
                         icon={<PlugZap size={14} strokeWidth={1.75} />}
-                        disabled={!persisted || connectionChanged || kind === "ark"}
+                        disabled={!persisted || connectionChanged || kind === "ark" || kind === "muse"}
                         loading={testRow?.state === "loading"}
                         onClick={() => void runTest(index)}
                       >

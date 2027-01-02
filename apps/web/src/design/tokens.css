@@ -1,52 +1,77 @@
-/* FramePilot 全局主题。强调色与 AntD 主题保持同步。 */
+/* 工作台、编辑器与浮层共用同一套语义色。 */
 :root {
-  /* 背景：暖调 off-black 阶梯 */
-  --bg-0: #0d0d0f; /* 应用基底（暗房） */
-  --bg-1: #131316; /* 面板 */
-  --bg-2: #1a1a1e; /* 抬升面（卡片、输入） */
-  --bg-3: #222227; /* 悬停/覆盖 */
-  --bg-lightbox: #17171a; /* 灯箱模式中栏基底（提亮一档） */
-
-  /* 描边 */
-  --line-1: rgba(237, 236, 230, 0.08);
-  --line-2: rgba(237, 236, 230, 0.16);
-
-  /* 文本：暖调 off-white。text-3 需在 bg-0 上 ≥4.5:1（WCAG AA 小字） */
-  --text-1: #edece6;
-  --text-2: #b3b1a9;
-  --text-3: #8b897f;
-
-  --accent: #ff7955;
-  --accent-hover: #ff9777;
-  --accent-active: #ef6748;
-  --accent-subtle: rgba(255, 121, 85, 0.12);
-  --accent-subtle-hover: rgba(255, 121, 85, 0.2);
-  --accent-line: rgba(255, 121, 85, 0.4);
-
-  /* 语义色（全部降饱和） */
-  --success: #5fa87c;
-  --warning: #d98e41;
-  --danger: #d95f4e;
+  color-scheme: dark;
+  --bg-0: #0e1420;
+  --bg-1: #161e2d;
+  --bg-2: #1e293b;
+  --bg-3: #29364b;
+  --bg-lightbox: #111927;
+  --line-1: rgba(189, 207, 244, 0.13);
+  --line-2: rgba(189, 207, 244, 0.26);
+  --text-1: #f2f6ff;
+  --text-2: #c0cbdf;
+  --text-3: #9aaac3;
+  --accent: #86acff;
+  --accent-hover: #abc6ff;
+  --accent-active: #739dff;
+  --accent-subtle: rgba(134, 172, 255, 0.13);
+  --accent-subtle-hover: rgba(134, 172, 255, 0.2);
+  --accent-line: rgba(134, 172, 255, 0.48);
+  --on-accent: #0e1420;
+  --success: #63d5af;
+  --warning: #ffbc70;
+  --danger: #ff898c;
+  --violet: #bda5ff;
   --info: var(--accent);
-
+  --chart-bar: #6394ff;
+  --chart-line: #ffad63;
+  --shadow-pop: 0 12px 40px rgb(0 5 18 / 32%);
+  --shadow-card: 0 2px 5px rgb(0 5 18 / 10%);
   --radius-s: 6px;
   --radius-m: 10px;
   --radius-l: 14px;
-  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5);
-
-  /* 共享顶栏高度：首页的 sticky hero 与套图工坊左栏的吸附位置都按它计算 */
-  --topbar-h: 68px;
-
-  /* 字体栈：展示字体自托管（见 public/fonts/README.md），缺文件时回退系统中文字体 */
-  --font-display: "Smiley Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-body:
-    system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
-
-  /* z-index 尺度（文档 6.6，禁止随意加码） */
+  --topbar-h: 66px;
+  --page-width: 1560px;
+  --page-gutter: clamp(20px, 4.5vw, 72px);
+  --font-display: 'Segoe UI Variable Display', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-body: 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
   --z-sticky: 10;
   --z-overlay: 100;
   --z-drawer: 500;
   --z-modal: 600;
   --z-toast: 700;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-0: #f5f7fb;
+  --bg-1: #ffffff;
+  --bg-2: #f0f4fa;
+  --bg-3: #e4ebf6;
+  --bg-lightbox: #e9eef6;
+  --line-1: rgba(29, 54, 98, 0.11);
+  --line-2: rgba(29, 54, 98, 0.22);
+  --text-1: #15213b;
+  --text-2: #44536e;
+  --text-3: #5d6c85;
+  --accent: #285be4;
+  --accent-hover: #194bcc;
+  --accent-active: #153da7;
+  --accent-subtle: rgba(40, 91, 228, 0.08);
+  --accent-subtle-hover: rgba(40, 91, 228, 0.14);
+  --accent-line: rgba(40, 91, 228, 0.38);
+  --on-accent: #ffffff;
+  --success: #067756;
+  --warning: #a45607;
+  --danger: #c52e42;
+  --violet: #7044cb;
+  --chart-bar: #356bea;
+  --chart-line: #d9681c;
+  --shadow-pop: 0 12px 36px rgb(31 55 100 / 13%);
+  --shadow-card: 0 2px 5px rgb(31 55 100 / 4%);
+}
+
+@media (max-width: 700px) {
+  :root { --page-gutter: 16px; --topbar-h: 58px; }
 }

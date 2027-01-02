@@ -39,10 +39,12 @@ import {
   CreateKnowledgeDocumentInput, UpdateKnowledgeDocumentInput, KnowledgeSearchInput,
   KnowledgeEvidenceHit, KnowledgeSearchResult,
 } from "./creative-schemas.js";
+import * as delivery from "./delivery-schemas.js";
 import { EventEnvelope, ModelCapabilities, ModelDefinition, ModelPricing } from "./legacy-schemas.js";
 
 /** All schemas emitted into OpenAPI components.schemas. */
 export const API_SCHEMA_REGISTRY = {
+  ...delivery,
   PlatformTarget, TargetMarket, StoryboardMode, PromptLanguage, StoryboardShotRole, AssetRole, UserAssetKind, LibraryItemSource, LibraryItemKind, ImageResolution, ImageAspectRatio, ImageQuality, ImageOutputFormat,
   PlanningMode, CopywritingTarget, JobType, JobStatus, ReasoningProtocolProfile, SearchSourceKind,
   EcomSuiteOrigin,

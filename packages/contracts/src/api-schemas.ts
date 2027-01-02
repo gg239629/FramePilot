@@ -5,7 +5,17 @@ import { ModelPricing } from "./legacy-schemas.js";
 import { SEGMENTATION_PROTOCOLS } from "./segmentation.js";
 import { schemaRef } from "./ref.js";
 
+const canvasFrameSource = Type.Object({
+  kind: Type.Union([Type.Literal("asset"), Type.Literal("output"), Type.Literal("canvas")]),
+  id: Type.String({ format: "uuid" }),
+}, { additionalProperties: false });
+
 export const CanvasJobInput = Type.Object({
+  materialReview: Type.Optional(Type.Object({
+    planId: Type.String({ minLength: 1, maxLength: 512 }),
+    hash: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+    seconds: Type.Number({ minimum: 1, maximum: 180 }),
+  }, { additionalProperties: false })),
   kind: Type.Union([Type.Literal("script"), Type.Literal("text"), Type.Literal("image"), Type.Literal("video")]),
   plan: Type.Optional(Type.Boolean()),
   imageResolution: Type.Optional(Type.Union([Type.Literal("1K"), Type.Literal("2K"), Type.Literal("4K")])),
@@ -22,10 +32,8 @@ export const CanvasJobInput = Type.Object({
     role: Type.Union([Type.Literal("actor"), Type.Literal("product"), Type.Literal("scene")]),
     description: Type.String({ maxLength: 2000 }),
   }, { additionalProperties: false }), { minItems: 1, maxItems: 6 })),
-  source: Type.Optional(Type.Object({
-    kind: Type.Union([Type.Literal("asset"), Type.Literal("output"), Type.Literal("canvas")]),
-    id: Type.String({ format: "uuid" }),
-  }, { additionalProperties: false })),
+  source: Type.Optional(canvasFrameSource),
+  lastFrame: Type.Optional(canvasFrameSource),
   runId: Type.String({ format: "uuid" }),
 }, { additionalProperties: false, $id: "#/components/schemas/CanvasJobInput" });
 export type CanvasJobInput = Static<typeof CanvasJobInput>;
@@ -150,7 +158,7 @@ export const ModelCapability = Type.Object({
   supportsVisualReview: Type.Optional(Type.Boolean()),
   contextWindowTokens: Type.Optional(Type.Integer({ minimum: 1024, maximum: 2_000_000 })),
   imageApiKind: Type.Optional(Type.Union([Type.Literal("openai_images"), Type.Literal("gemini"), Type.Literal("custom"), Type.Null()])),
-  videoProtocol: Type.Optional(Type.Literal("ark")),
+  videoProtocol: Type.Optional(Type.Union([Type.Literal("ark"), Type.Literal("muse")])),
   embeddingProtocol: Type.Optional(Type.Literal("openai_embeddings")),
   embeddingDimensions: Type.Optional(Type.Integer({ minimum: 16, maximum: 8192 })),
   segmentationProtocol: Type.Optional(segmentationProtocolSchema("Segmentation API protocol declared for this model (fal.ai SAM 3, self-hosted Grounded-SAM, Volcengine Seedream layer decomposition, Gemini layer decomposition (Nano Banana 3), or Gitee AI SAM 3 pipeline); mutually exclusive with imageApiKind.")),

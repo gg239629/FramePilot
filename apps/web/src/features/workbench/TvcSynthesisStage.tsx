@@ -18,14 +18,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
-import { useConfirmCreativeRun, useCreativeRuns, type CreativeRun } from "../../api/hooks/useCreativeRuns";
+import { useConfirmCreativeRun, useCreativeRuns } from "../../api/hooks/useCreativeRuns";
+import { assessClipForDelivery, resolveInheritedReview } from "./clipDelivery";
 import {
   createHookVariant,
   resolveMasterVersion,
   syncMasterBodyToLockedVariants,
   syncTvcStateToCanvasGraph,
 } from "./adFlowEngine";
-import { canvasModels, videoSource, getShotNode, useCanvasRunner } from "./canvasRunner";
+import { canvasModels, getShotNode, useCanvasRunner } from "./canvasRunner";
 import { useProviders } from "../../api/hooks/useProviders";
 import { useModels } from "../../api/hooks/useModels";
 import {
@@ -37,10 +38,10 @@ import {
   versionSpecs,
   type ProjectTvcState,
   type ShotRenderStatus,
-  type TvcShot,
   type TvcVersion,
 } from "./tvcStore";
 import { TvcPreviewPlayer } from "./TvcPreviewPlayer";
+import { FilmPanel } from "./FilmPanel";
 import styles from "./tvcWorkbench.module.css";
 
 interface TvcSynthesisStageProps {
@@ -50,108 +51,6 @@ interface TvcSynthesisStageProps {
   onBackToShots: () => void;
   onOpenRunPanel?: () => void;
   onInspectEvidence?: (chunkId: string) => void;
-}
-
-interface ClipDeliveryAssessment {
-  clipId: string;
-  versionId: string;
-  shot: TvcShot;
-  shotIndex: number;
-  hasVideo: boolean;
-  isLockedReused: boolean;
-  blockedReason: string | null;
-  selectable: boolean;
-}
-
-function findShotReviewVerdict(
-  runs: readonly CreativeRun[],
-  branchId: string | undefined,
-  shotId: string,
-): { verdict: string | null; confidence: number | null; approved: boolean } {
-  const matchingRuns = branchId
-    ? runs.filter((r) => r.branchId === branchId)
-    : runs;
-  const candidateRuns = matchingRuns.length > 0 ? matchingRuns : runs;
-  for (const run of candidateRuns) {
-    const reviews = (run.reviews ?? []).filter((r) => r.shotId === shotId);
-    if (reviews.length > 0) {
-      const latest = reviews[reviews.length - 1]!;
-      const stateRec = (run.state ?? {}) as Record<string, unknown>;
-      const manualIds = Array.isArray(stateRec.manualDeliveryApprovedShotIds)
-        ? (stateRec.manualDeliveryApprovedShotIds as string[])
-        : [];
-      const approvalRec =
-        stateRec.approval && typeof stateRec.approval === "object"
-          ? (stateRec.approval as { action?: unknown; approvedShotIds?: unknown })
-          : null;
-      const approvalIds =
-        approvalRec?.action === "APPROVE_DELIVERY" && Array.isArray(approvalRec.approvedShotIds)
-          ? (approvalRec.approvedShotIds as string[])
-          : [];
-      const legacyIds = Array.isArray(stateRec.deliveryApprovedShotIds)
-        ? (stateRec.deliveryApprovedShotIds as string[])
-        : [];
-      return {
-        verdict: latest.verdict,
-        confidence: latest.confidence ?? null,
-        approved:
-          manualIds.includes(shotId) ||
-          approvalIds.includes(shotId) ||
-          legacyIds.includes(shotId),
-      };
-    }
-  }
-  return { verdict: null, confidence: null, approved: false };
-}
-
-function resolveInheritedReview(
-  version: TvcVersion,
-  shot: TvcShot,
-  runs: readonly CreativeRun[],
-  state: ProjectTvcState,
-): { verdict: string | null; confidence: number | null; approved: boolean } {
-  const own = findShotReviewVerdict(runs, version.branchId, shot.id);
-  if (own.verdict) return own;
-  if (shot.reusedFromShotId && version.parentVersionId) {
-    const master = state.versions.find((v) => v.id === version.parentVersionId);
-    return findShotReviewVerdict(runs, master?.branchId, shot.reusedFromShotId);
-  }
-  return own;
-}
-
-function assessClipForDelivery(
-  version: TvcVersion,
-  shot: TvcShot,
-  shotIndex: number,
-  runs: readonly CreativeRun[],
-  state: ProjectTvcState,
-): ClipDeliveryAssessment {
-  const clipId = `clip:${version.id}:${shot.id}`;
-  const hasVideo = Boolean(shot.videoUrl);
-  const isLockedReused = Boolean(shot.locked && shot.reusedFromShotId);
-  let blockedReason: string | null = null;
-
-  if (shot.staleVideo) {
-    blockedReason = "视频已过期";
-  } else if (shot.reviewRequired) {
-    blockedReason = "资料待复核";
-  } else {
-    const review = resolveInheritedReview(version, shot, runs, state);
-    if (review.verdict && review.verdict !== "PASS" && !review.approved) {
-      blockedReason = review.verdict === "NEEDS_REPAIR" ? "视觉评审需修复" : "视觉评审需人工确认";
-    }
-  }
-
-  return {
-    clipId,
-    versionId: version.id,
-    shot,
-    shotIndex,
-    hasVideo,
-    isLockedReused,
-    blockedReason,
-    selectable: hasVideo && !blockedReason,
-  };
 }
 
 const STATUS_BADGE: Record<ShotRenderStatus, { label: string; tone?: "accent" | "success" | "warning" | "danger" }> = {
@@ -207,7 +106,7 @@ export function TvcSynthesisStage({
   const stateRef = useRef(state);
   stateRef.current = state;
   const choices = canvasModels(useProviders().data?.items ?? [], detail);
-  const { run, running } = useCanvasRunner(detail, state, onChange);
+  const { run, running } = useCanvasRunner(detail, state, onChange, choices.video);
 
   useEffect(() => {
     if (!activeVersion.shots.some((s) => s.id === selectedShotId)) {
@@ -314,7 +213,7 @@ export function TvcSynthesisStage({
     for (const shot of activeVersion.shots) {
       if (!shotIds.includes(shot.id) || shot.locked) continue;
       const node = getShotNode(state, activeVersion, shot, "img2vid");
-      if (!await run("video", node, choices.videoKey(shot.videoModel), shot, videoSource(state, detail, shot))) break;
+      if (!await run("video", node, choices.videoKey(shot.videoModel), shot)) break;
     }
   };
 
@@ -821,6 +720,8 @@ export function TvcSynthesisStage({
         </div>
       </section>
 
+      <FilmPanel projectId={detail.id} state={state} version={activeVersion} master={activeMaster}
+        runs={runsQuery.isSuccess ? allRuns : undefined} />
       <section className={styles.panel} aria-label="多版本投放打包">
         <div className={styles.panelHead}>
           <div>

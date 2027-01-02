@@ -712,6 +712,156 @@ paths:
                 $ref: "#/components/schemas/ApplyPlanningConfigSnapshotResult"
         "409":
           $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/delivery:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: getDeliveryWorkspace
+      parameters:
+        - name: revision
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Project delivery snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryWorkspace"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: saveDeliveryWorkspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveDeliveryInput"
+      responses:
+        "200":
+          description: Saved project delivery snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryWorkspace"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /projects/{projectId}/delivery/videos:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: uploadDeliveryVideo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Project-scoped video digest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryVideo"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+  /projects/{projectId}/delivery/videos/{hash}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: hash
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    get:
+      operationId: readDeliveryVideo
+      responses:
+        "200":
+          description: Uploaded MP4.
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Requested MP4 byte range.
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /projects/{projectId}/delivery/qianchuan:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listReportLookups
+      responses:
+        "200":
+          description: Recent lookups for this project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportHistory"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: lookupQianchuan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QianchuanQuery"
+      responses:
+        "200":
+          description: Read-only lookup result including any provider issue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportLookup"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+  /projects/{projectId}/films:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listFilms
+      responses:
+        "200":
+          description: Composition jobs and project films.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilmList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: composeFilm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FilmInput"
+      responses:
+        "202":
+          description: Composition job accepted or reused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          $ref: "#/components/responses/ValidationError"
   /projects/{projectId}/canvas-jobs:
     parameters:
       - $ref: "#/components/parameters/ProjectId"

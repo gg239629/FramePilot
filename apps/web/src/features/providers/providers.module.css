@@ -73,9 +73,9 @@
 }
 
 .enabledTag:global(.ant-tag) {
-  border-color: #3a8a64;
-  background: #153d2b;
-  color: #c5f4d8;
+  border-color: color-mix(in srgb, var(--success) 38%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, var(--bg-1));
+  color: var(--success);
   font-weight: 600;
 }
 

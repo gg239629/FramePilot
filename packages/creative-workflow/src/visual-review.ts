@@ -41,11 +41,17 @@ export type VideoFrameExtractionResult =
 export async function extractVideoSampleFrames(
   videoAbsolutePath: string,
   durationSec: number,
-  options?: { ffmpegBin?: string; timeoutMs?: number },
+  options?: { ffmpegBin?: string; timeoutMs?: number; materialReview?: boolean },
 ): Promise<VideoFrameExtractionResult> {
   const ffmpegBin = options?.ffmpegBin ?? process.env.FFMPEG_PATH ?? "ffmpeg";
   const timeoutMs = options?.timeoutMs ?? 20_000;
   const timestamps = computeVideoSampleTimestamps(durationSec);
+  if (options?.materialReview) {
+    for (const second of [1.5, 2.9, 5, 8]) {
+      if (second < durationSec - 0.2 && timestamps.every(t => Math.abs(t - second) > 0.25)) timestamps.push(second);
+    }
+    timestamps.sort((a, b) => a - b);
+  }
   const tempDir = await mkdtemp(join(tmpdir(), "framepilot-vsample-"));
   try {
     const frames: Array<{ timestampSec: number; png: Buffer }> = [];
@@ -55,8 +61,12 @@ export async function extractVideoSampleFrames(
       try {
         await execFileAsync(
           ffmpegBin,
-          ["-y", "-ss", String(ts), "-i", videoAbsolutePath, "-frames:v", "1", "-f", "image2", outPath],
-          { timeout: timeoutMs },
+          ["-nostdin", "-y", "-ss", String(ts),
+            ...(options?.materialReview ? ["-protocol_whitelist", "file", "-format_whitelist", "mov", "-threads", "2"] : []),
+            "-i", videoAbsolutePath, "-frames:v", "1",
+            ...(options?.materialReview ? ["-vf", "scale=960:960:force_original_aspect_ratio=decrease"] : []),
+            "-f", "image2", outPath],
+          { timeout: timeoutMs, windowsHide: true },
         );
         const png = await readFile(outPath);
         if (png.byteLength > 0) frames.push({ timestampSec: ts, png });

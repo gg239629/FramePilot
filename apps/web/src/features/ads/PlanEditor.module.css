@@ -22,7 +22,7 @@
 .estimate, .recommendation { gap: 12px; }
 .estimate > strong { font-size: 30px; line-height: 1.2; color: var(--accent-hover); font-variant-numeric: tabular-nums; }
 .recommendation { border-top: 1px solid var(--line-1); border-bottom: 1px solid var(--line-1); padding: 18px 0; }
-.recommendation strong svg { color: #b8a2ef; }
+.recommendation strong svg { color: var(--violet); }
 .recommendation p { color: var(--text-2); line-height: 1.65; margin: 0; }
 .recommendation button { margin-top: 5px; }
 .result { display: grid; align-content: center; gap: 5px; }

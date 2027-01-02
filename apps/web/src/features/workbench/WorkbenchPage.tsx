@@ -32,7 +32,9 @@ import { TvcBriefStage } from "./TvcBriefStage";
 import { TvcCanvasStage } from "./TvcCanvasStage";
 import { CreativeRunPanel } from "./CreativeRunPanel";
 import { syncTvcStateToCanvasGraph } from "./adFlowEngine";
-import { readPlans, suggestion } from "../ads/delivery";
+import { suggestion } from "../ads/delivery";
+import { useProjectDelivery } from "../ads/projectDelivery";
+import { diagnose } from "../ads/diagnosis";
 import { Recommendation } from "../ads/Recommendation";
 import { TvcShotsStage } from "./TvcShotsStage";
 import { TvcSynthesisStage } from "./TvcSynthesisStage";
@@ -80,7 +82,15 @@ export function WorkbenchPage() {
   deliveryParams.delete("review");
   deliveryParams.delete("media");
   const reviewId = searchParams.get("review");
-  const reviewPlan = reviewId && projectId ? readPlans(projectId).find((plan) => plan.id === reviewId) : undefined;
+  const reviewData = useProjectDelivery(reviewId && !delivery ? project.data : undefined);
+  const reviewPlans = reviewData.data?.plans ?? [];
+  const sourcePlan = reviewPlans.find(plan => plan.id === reviewId);
+  const diagnosis = sourcePlan?.report?.daily ? diagnose(sourcePlan, reviewPlans) : undefined;
+  const reviewPlan = sourcePlan && diagnosis
+    ? { ...sourcePlan, note: sourcePlan.note?.trim() || diagnosis.brief }
+    : sourcePlan;
+  const reviewFocus = diagnosis?.focus ?? sourcePlan?.automation?.optimization?.focus;
+  const allowReviewHook = !reviewFocus || reviewFocus === "0–3 秒 留存" || reviewFocus === "开场吸引力";
   const rawView = searchParams.get("view") ?? searchParams.get("stage");
 
   // 路由显式指定 mode 或传入 TVC 阶段名时优先切入对应模式，否则读取项目上次保存的模式（默认 kv）。
@@ -428,6 +438,7 @@ export function WorkbenchPage() {
                   detail={detail}
                   state={tvcState}
                   reviewPlan={reviewPlan}
+                  allowReviewHook={allowReviewHook}
                   onChange={updateTvcState}
                   onProceedToShots={() => setTvcView("shots")}
                   onOpenKnowledge={() => {
@@ -462,7 +473,7 @@ export function WorkbenchPage() {
                 <TvcShotsStage
                   detail={detail}
                   state={tvcState}
-                  reviewPlan={reviewPlan}
+                  reviewPlan={allowReviewHook ? reviewPlan : undefined}
                   onChange={updateTvcState}
                   onProceedToSynthesis={() => setTvcView("synthesis")}
                   onBackToBrief={() => setTvcView("brief")}

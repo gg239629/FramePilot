@@ -3,7 +3,8 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
-import { accountFor, cpa, ctr, money, roas, suggestion, type Creative, type Plan } from "./delivery";
+import { accountFor, cpa, ctr, money, roas, type Creative, type Plan } from "./delivery";
+import { diagnose } from "./diagnosis";
 import { decide, launchIssues, policies, reviewIssues, settingsFor, strategyFields, validStrategy, type Approval, type Settings } from "./strategy";
 import { economics, estimatedProfit } from "./planning";
 import { OptimizationAgent } from "./OptimizationAgent";
@@ -40,7 +41,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
   const [creativeId, setCreativeId] = useState(plan.creativeId);
   const [partner, setPartner] = useState<string>();
   const [ready, setReady] = useState(false);
-  const [lastChange, setLastChange] = useState<Plan[]>();
+  const [lastChange, setLastChange] = useState<{ before: Plan[]; after: Plan[] }>();
   const account = accountFor(plan.account);
   const policy = policies[account.platform];
   const creative = creatives.find(c => c.id === plan.creativeId);
@@ -50,7 +51,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
   const valid = validStrategy(strategy);
   const blockers = launchIssues(plan, saved, claims, !!creative);
   const profit = plan.business && plan.report ? estimatedProfit(plan.business, plan.report) : undefined;
-  const peers = plans.filter(p => p.id !== plan.id && p.account === plan.account && p.goal === plan.goal &&
+  const peers = plans.filter(p => !p.material && p.id !== plan.id && p.account === plan.account && p.goal === plan.goal &&
     (!plan.business || p.business?.product === plan.business.product));
   const peer = partner ? peers.find(p => p.id === partner) : peers[0];
   const peerIssues = peer ? launchIssues(peer, settingsFor(peer), claims, creatives.some(c => c.id === peer.creativeId)) : [];
@@ -58,7 +59,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
   const canRun = !blockers.length && valid && saved.enabled && settings.enabled && plan.status === "投放中" && saved === settings;
   const nextCreative = creatives.find(c => c.id === creativeId);
   const version = plan.automation?.originalId ? 2 : 1;
-  const hint = plan.report ? suggestion(plan.report) : "补充使用场景和商品卖点，保留原素材用于对照。";
+  const hint = plan.report ? diagnose(plan, plans).brief : "补充使用场景和商品卖点，保留原素材用于对照。";
 
   function log(p: Plan, config: Settings, action: string): Plan {
     const time = new Date().toLocaleString("zh-CN", { hour12: false });
@@ -75,7 +76,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
     setSettings(changed.automation!);
     setLastChange(undefined);
     onSave(plans.map(p => p.id === plan.id ? changed : p));
-    notification.success({ title: action + " · 已保存到本地" });
+    if (!project) notification.success({ title: action + " · 已保存到本地" });
   }
   function adjust() {
     if (!peer || !decision?.amount || !canRun) return;
@@ -85,7 +86,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
       const budget = index === 0 ? decision.budgets[0] : decision.budgets[1];
       return log({ ...p, budget }, index === 0 ? settings : settingsFor(p), "预算 " + money(p.budget) + " → " + money(budget));
     });
-    setLastChange(plans);
+    setLastChange({ before: plans, after: updated });
     setSettings(settingsFor(updated.find(p => p.id === plan.id)!));
     onSave(updated);
     setReady(false);
@@ -94,7 +95,7 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
     if (!copy.trim() || !nextCreative) return;
     const draft: Plan = {
       ...plan, id: crypto.randomUUID(), name: plan.name + " · 改版", status: "草稿", creativeId, copy: copy.trim(),
-      report: undefined, note: settings.rejection || undefined, automation: {
+      report: undefined, material: undefined, iterations: undefined, experiment: undefined, annotations: undefined, note: settings.rejection || undefined, automation: {
         ...settings, approval: "待核实", qualified: false, landing: false, enabled: false,
         originalId: plan.id, rejection: undefined, optimization: undefined, history: ["由「" + plan.name + "」改版，待审核"],
       },
@@ -140,7 +141,10 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
       <div className={styles.line}><strong>{account.platform} · {account.name}</strong><span>{plan.status} · {plan.goal}</span></div>
       {section === "Agent" && <OptimizationAgent plan={plan} plans={plans} creatives={creatives} project={project}
         onSave={onSave} onAudit={p => onPlan(p, "审核")} onReport={p => onPlan(p, "复盘")} />}
-      {section === "复盘" && <PlanReview inline plan={plan} creative={creative} projectId={project?.id ?? ""}
+      {section === "复盘" && <PlanReview inline key={plan.id} creatives={creatives} onPlans={next => {
+        onSave(next);
+        if (next.length > plans.length) onPlan(next[0]!, "复盘");
+      }} plans={plans} plan={plan} creative={creative} projectId={project?.id ?? ""}
         onClose={() => onSection("详情")} onChange={next => onSave(plans.map(p => p.id === plan.id ? next : p))} />}
     {section === "详情" && <>
       {plan.business && <div className={styles.insight}>
@@ -220,9 +224,9 @@ export function PlanControls({ plan, plans, creatives, project, section, onSecti
         {settings !== saved && <span>请先保存审核和策略设置。</span>}
         <Button disabled={!canRun || !decision?.amount} onClick={adjust}>应用预算调整</Button>
       </>}
-      {lastChange && <Button onClick={() => {
-        onSave(lastChange);
-        setSettings(settingsFor(lastChange.find(p => p.id === plan.id)!));
+      {lastChange?.after === plans && <Button onClick={() => {
+        onSave(lastChange.before);
+        setSettings(settingsFor(lastChange.before.find(p => p.id === plan.id)!));
         setLastChange(undefined);
       }}>撤销本次调拨</Button>}
     </>}

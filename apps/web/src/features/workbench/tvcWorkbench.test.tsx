@@ -177,7 +177,7 @@ describe("工作台 · 视频画布与自由节点流", () => {
     await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
     await screen.findByText("编辑提示词", { selector: "video + button" });
     await user.click(screen.getByText("编辑提示词", { selector: "video + button" }));
-    await user.click(screen.getAllByLabelText("断开连线").at(-1)!);
+    await user.click(screen.getByLabelText("移除首帧"));
     await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
     await waitFor(() => expect(requests).toHaveLength(5));
     expect(requests).toMatchObject([
@@ -189,6 +189,44 @@ describe("工作台 · 视频画布与自由节点流", () => {
     ]);
     expect(requests[4]).not.toHaveProperty("source");
   }, 20000);
+
+  it("图片接文字时按看图提问提交原问题和图片引用", async () => {
+    const user = userEvent.setup();
+    const requests = renderTvcWorkbench("?mode=tvc&view=canvas");
+    server.use(http.get(`${BASE}/canvas-jobs/:jobId/text`, () => HttpResponse.json({ text: "白色背心" })));
+    await user.click(await screen.findByRole("button", { name: "素材" }));
+    await user.click(screen.getByText("项目成图 1"));
+    await user.click(screen.getByLabelText("从项目成图 1拖出连线"));
+    await user.click(screen.getByRole("menuitem", { name: "文字生成" }));
+    await user.type(screen.getByLabelText("看图提问"), "图片里的人穿了什么？");
+    await user.click(screen.getByLabelText("运行文字 1"));
+    await screen.findByDisplayValue("白色背心");
+    expect(requests).toMatchObject([{
+      kind: "text", prompt: "图片里的人穿了什么？",
+      references: [{ kind: "output", id: OUTPUT_FIXTURE.id }],
+    }]);
+  });
+
+  it("视频按连接顺序发送两张图片，交换首尾帧后重新生成", async () => {
+    const user = userEvent.setup();
+    const requests = renderTvcWorkbench("?mode=tvc&view=canvas");
+    await user.click(await screen.findByRole("button", { name: "视频" }));
+    await user.click(screen.getByTitle("选择首帧"));
+    await user.click(screen.getByText("项目成图 1"));
+    await user.click(screen.getByTitle("选择尾帧"));
+    await user.click(screen.getByText("项目成图 2"));
+    await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
+    await user.click(await screen.findByText("编辑提示词", { selector: "video + button" }));
+    await user.click(screen.getByTitle("交换首尾帧"));
+    await user.click(screen.getByLabelText("运行镜头 1 · 图生视频"));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    const first = { kind: "output", id: OUTPUT_FIXTURE.id };
+    const last = { kind: "output", id: OUTPUT_B_FIXTURE.id };
+    expect(requests).toMatchObject([
+      { kind: "video", source: first, lastFrame: last },
+      { kind: "video", source: last, lastFrame: first },
+    ]);
+  });
 
   it("Agent 仅追加节点和连线，保留画布原文", async () => {
     const user = userEvent.setup();

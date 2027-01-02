@@ -19,6 +19,9 @@ const ERROR_MESSAGE_LABEL: Array<[string, string]> = [
   ["Selected reasoning model must support Vision for AI copywriting", "所选推理模型必须支持视觉能力，才能使用 AI 帮写"],
   ["selected image model cannot execute masked edits", "所选生图模型无法执行蒙版编辑"],
   ["model is not declared by the selected provider", "所选模型未在当前 Provider 中声明"],
+  ["Failed to fetch", "无法连接本地服务，请确认 API 服务与 Redis 队列运行正常"],
+  ["Load failed", "无法连接本地服务，请确认 API 服务与 Redis 队列运行正常"],
+  ["NetworkError", "网络连接中断，请确认本地服务正常运行"],
 ];
 
 export function editOperationLabel(operation: string | undefined): string {

@@ -22,6 +22,19 @@ export class LocalAssetStore {
     return { path: relativePath, hash };
   }
 
+  /** 复盘视频按项目和原始字节去重，随项目清理，不进入商品图处理链路。 */
+  public deliveryVideoPath(projectId: string, hash: string) {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("视频标识无效");
+    return join("assets", projectId, "delivery", hash + ".mp4");
+  }
+
+  public async putDeliveryVideo(projectId: string, bytes: Buffer) {
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const path = this.deliveryVideoPath(projectId, hash);
+    if (!await this.exists(path)) await this.write(path, bytes);
+    return { hash };
+  }
+
   public async putOutput(projectId: string, content: Buffer, extension = ".png", idempotencyKey?: string): Promise<{ path: string; hash: string }> {
     const hash = createHash("sha256").update(content).digest("hex");
     const name = idempotencyKey

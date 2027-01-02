@@ -7,6 +7,7 @@ import { VisionDerivativeCache } from "./vision-cache.js";
 import { createWorkerContext, JobCancelled, projectIdFor, startJobCancellation, type WorkerContext } from "./context.js";
 import { executePlan } from "./job-plan.js";
 import { executeCanvas } from "./job-canvas.js";
+import { executeFilm } from "./job-film.js";
 import { executeCreativeOrchestrate, onCanvasJobSettled, reconcileCreativeRunsOnStartup } from "./job-creative.js";
 import { executeCopywriting } from "./job-copywrite.js";
 import { executeSuiteForge } from "./job-suite-forge.js";
@@ -32,8 +33,6 @@ const visionCache = new VisionDerivativeCache(dataDir); await visionCache.initia
 const secrets = new SecretBox(masterKey);
 const redis = createRedisConnection(process.env.REDIS_URL ?? "redis://127.0.0.1:6379");
 const events = new RedisProjectEventBus(redis.duplicate(), redis.duplicate());
-const recoveryRedis = redis.duplicate();
-const recoveryQueue = createJobQueue(recoveryRedis);
 const executionRedis = redis.duplicate();
 const executionQueue = createJobQueue(executionRedis);
 async function cleanupExpiredEditReferences(): Promise<void> {
@@ -43,9 +42,10 @@ await cleanupExpiredEditReferences();
 const referenceCleanupTimer = setInterval(() => { void cleanupExpiredEditReferences(); }, 60 * 60 * 1000);
 referenceCleanupTimer.unref();
 // 进程异常退出后，数据库中的 RUNNING 任务会被重新置为 QUEUED 并再次交给 BullMQ。
-for (const recovered of repository.recoverInterruptedJobs()) await enqueue(recoveryQueue, { jobId: recovered.id, kind: queueKindForJobType(recovered.type) });
-await recoveryQueue.close();
-await recoveryRedis.quit();
+// 复用执行队列，避免恢复时关闭仍在初始化的 Redis 连接。
+for (const recovered of repository.recoverInterruptedJobs()) {
+  await enqueue(executionQueue, { jobId: recovered.id, kind: queueKindForJobType(recovered.type) });
+}
 
 const ctx: WorkerContext = createWorkerContext({ database, repository, suiteCatalog, storage, visionCache, secrets, events, executionQueue });
 await reconcileCreativeRunsOnStartup(ctx);
@@ -57,6 +57,7 @@ const worker = new Worker<EcomJobPayload>(QUEUE_NAME, async (queueJob) => {
   const cancellation = startJobCancellation(repository, job);
   try {
     if (queueJob.data.kind === "canvas") await executeCanvas(ctx, job, cancellation.signal);
+    else if (queueJob.data.kind === "film") await executeFilm(ctx, job, cancellation.signal);
     else if (queueJob.data.kind === "creative_orchestrate") await executeCreativeOrchestrate(ctx, job);
     else if (queueJob.data.kind === "plan") await executePlan(ctx, job);
     else if (queueJob.data.kind === "copywrite") await executeCopywriting(ctx, job);

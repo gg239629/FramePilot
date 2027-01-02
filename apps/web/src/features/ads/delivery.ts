@@ -1,7 +1,10 @@
+import { sameScope, sumMetrics } from "@ecomgen/contracts";
+export { sumMetrics };
 import type { ProjectDetail } from "../../api/adapters/projectDetail";
+import type { CreativeRun } from "../../api/hooks/useCreativeRuns";
+import { assessClipForDelivery } from "../workbench/clipDelivery";
 import { assetPreviewUrl, outputPreviewUrl } from "../../lib/assetUrl";
 import { loadProjectTvcState, shotLabel } from "../workbench/tvcStore";
-import type { Approval, Strategy } from "./strategy";
 
 export const accounts = [
   { id: "dy-a", platform: "抖音", name: "品牌旗舰店" },
@@ -21,69 +24,13 @@ export interface Creative {
   position?: string;
   shotId?: string;
 }
-export interface Report {
-  spend: number;
-  views: number;
-  clicks: number;
-  orders: number;
-  sales: number;
-}
-export interface Optimization {
-  baseline: Report;
-  target: number;
-  minimum: number;
-  diagnosis: string;
-  focus: string;
-  brief: string;
-  followUp?: { report: Report; sample: boolean; conclusion: string };
-}
-export interface BusinessGoal {
-  product: string;
-  destination: string;
-  price: number | null;
-  cost: number | null;
-  profit: number | null;
-  mode: "按利润计算" | "手动设置";
-  tracking: boolean;
-  inventory: boolean;
-}
-export interface Placement {
-  channel: "智能投放" | "信息流" | "搜索";
-  time: string;
-  keywords: string;
-  bidding: string;
-}
-export interface Plan {
-  id: string;
-  name: string;
-  account: Account;
-  status: Status;
-  creativeId: string;
-  budget: number;
-  startDate?: string;
-  endDate?: string;
-  targetCost?: number;
-  copy?: string;
-  audience: string;
-  goal: string;
-  business?: BusinessGoal;
-  placement?: Placement;
-  report?: Report;
-  note?: string;
-  automation?: {
-    approval: Approval;
-    qualified: boolean;
-    landing: boolean;
-    words: string;
-    enabled: boolean;
-    strategy: Strategy;
-    history: string[];
-    rejection?: string;
-    originalId?: string;
-    optimization?: Optimization;
-  };
-}
-
+export type Plan = import("@ecomgen/contracts").DeliveryPlan;
+export type Report = NonNullable<Plan["report"]>;
+export type DailyReport = NonNullable<Report["daily"]>[number];
+export type Metrics = Omit<Report, "daily">;
+export type Optimization = NonNullable<NonNullable<Plan["automation"]>["optimization"]>;
+export type BusinessGoal = NonNullable<Plan["business"]>;
+export type Placement = NonNullable<Plan["placement"]>;
 export const samples: Creative[] = [
   { id: "trail", name: "山野越野跑鞋", url: "/trail.webp", position: "79%", video: false },
   { id: "audio", name: "无线降噪耳机", url: "/creative-tools.webp", position: "50%", video: false },
@@ -91,10 +38,10 @@ export const samples: Creative[] = [
   { id: "camera", name: "复古微单相机", url: "/creative-tools.webp", position: "0%", video: false },
 ];
 
-export function projectCreatives(detail: ProjectDetail): Creative[] {
+export function projectCreatives(detail: ProjectDetail, runs: readonly CreativeRun[] | undefined): Creative[] {
   const tvc = loadProjectTvcState(detail);
   const clips = tvc.versions.flatMap((version) => version.shots.flatMap((shot, index) => {
-    if (!shot.videoUrl || shot.staleVideo || shot.reviewRequired) return [];
+    if (!runs || !shot.videoUrl || !assessClipForDelivery(version, shot, index, runs, tvc).selectable) return [];
     return [{
       id: "clip:" + version.id + ":" + shot.id, shotId: shot.id,
       name: version.name + " · " + shotLabel(index), url: shot.videoUrl, video: true,
@@ -132,25 +79,37 @@ export const demoPlans: Plan[] = [
 export const emptyReport: Report = { spend: 0, views: 0, clicks: 0, orders: 0, sales: 0 };
 export const planKey = (projectId: string) => "framepilot:delivery:v1:" + (projectId || "sample");
 
-export function readPlans(projectId: string): Plan[] {
+/** 同时保留读取时的原始值，导入确认时检测跨标签页修改。 */
+export function readPlanSnapshot(projectId: string): { raw: string | null; plans: Plan[] } {
+  let raw: string | null = null;
   try {
-    const stored = JSON.parse(localStorage.getItem(planKey(projectId)) ?? "null");
-    if (Array.isArray(stored)) return stored;
+    raw = localStorage.getItem(planKey(projectId));
+    const stored = JSON.parse(raw ?? "null");
+    if (Array.isArray(stored)) return { raw, plans: stored };
   } catch { /* 浏览器禁用存储时仍可预览 */ }
-  return projectId ? [] : demoPlans;
+  return { raw, plans: projectId ? [] : demoPlans };
+}
+
+export function readPlans(projectId: string): Plan[] {
+  return readPlanSnapshot(projectId).plans;
 }
 export const fields = { spend: "消耗", views: "曝光量", clicks: "点击量", orders: "成交订单", sales: "成交金额" };
-export const money = (value: number) => "¥" + value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
-export const number = (value: number) => value.toLocaleString("zh-CN");
+export const money = (value: number | null) => value === null ? "—" : "¥" + value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+export const number = (value: number | null) => value === null ? "—" : value.toLocaleString("zh-CN");
 export const ctr = (report: Report) => report.views ? (100 * report.clicks / report.views).toFixed(2) + "%" : "—";
-export const roas = (report: Report) => report.spend ? (report.sales / report.spend).toFixed(2) : "—";
+export const roas = (report: Report) => report.spend && report.sales !== null ? (report.sales / report.spend).toFixed(2) : "—";
 export const cpa = (report: Report) => report.orders ? money(report.spend / report.orders) : "—";
 
 export function budgetTotal(budget: number, count: number) {
   return Math.round(budget * 100) * count / 100;
 }
 
-/** 计划按账户和素材组合展开，预算按单计划计。编辑时保留原任务的报表和备注。 */
+/** 版位与受众、素材共同决定统计口径。 */
+export function samePlacement(a?: Placement, b?: Placement) {
+  return a?.channel === b?.channel && a?.time === b?.time && a?.bidding === b?.bidding && a?.keywords === b?.keywords;
+}
+
+/** 计划按账户和素材组合展开，只有相同投放版本可沿用报表。 */
 export function buildPlans(input: {
   name: string; accounts: Account[]; creatives: string[]; budget: number; audience: string; goal: string;
   startDate?: string; endDate?: string; targetCost?: number; copy?: string;
@@ -159,11 +118,16 @@ export function buildPlans(input: {
   const { accounts: selected, creatives, name, ...fields } = input;
   const count = selected.length * creatives.length;
   const sameVersion = (account: Account, creativeId: string) => initial?.account === account &&
-    initial.creativeId === creativeId && (initial.copy ?? "") === fields.copy &&
+    initial.creativeId === creativeId && (initial.copy ?? "") === (fields.copy ?? "") &&
+    samePlacement(initial.placement, fields.placement) &&
     initial.goal === fields.goal && initial.audience === fields.audience &&
     initial.business?.product === fields.business?.product && initial.business?.destination === fields.business?.destination;
   return selected.flatMap((account) => creatives.map((creativeId, index) => ({
     ...initial, ...fields, id: initial?.id ?? crypto.randomUUID(), account, creativeId,
+    material: sameVersion(account, creativeId) ? initial?.material : undefined,
+    iterations: sameVersion(account, creativeId) ? initial?.iterations : undefined,
+    experiment: sameVersion(account, creativeId) ? initial?.experiment : undefined,
+    annotations: initial?.creativeId === creativeId ? initial?.annotations : undefined,
     automation: sameVersion(account, creativeId) ? initial?.automation : undefined,
     status: initial && !sameVersion(account, creativeId) ? "草稿" : initial?.status ?? "草稿",
     report: initial && !sameVersion(account, creativeId) ? undefined : initial?.report,
@@ -179,15 +143,19 @@ export function budgetStatus(plan: Plan) {
 }
 
 export function totals(plans: Plan[]) {
-  return plans.reduce((sum, { report }) => report ? {
-    spend: sum.spend + report.spend, views: sum.views + report.views, clicks: sum.clicks + report.clicks,
-    orders: sum.orders + report.orders, sales: sum.sales + report.sales,
-  } : sum, emptyReport);
+  return sumMetrics(plans.flatMap(p => p.report ? [p.report] : []));
+}
+
+/** 同期核对使用实际回传的每一天，避免起止日期相同但中间缺日。 */
+export function samePeriod(a: Report, b: Report) {
+  const left = a.daily;
+  const right = b.daily;
+  return !!left?.length && left.length === right?.length && left.every((day, i) => day.date === right[i]?.date && sameScope(day.qianchuan, right[i]?.qianchuan));
 }
 
 export function suggestion(report: Report) {
   if (!report.views) return "先记录曝光和点击数据，再比较不同创意的表现。";
-  if (report.clicks / report.views < 0.025) return "点击率低于 2.5% 的示例阈值。试试把商品特写放在开场，保留原受众做对照。";
-  if (report.spend && report.sales < report.spend * 2) return "投入产出比低于 2 的示例阈值。检查卖点和落地页是否一致，再测试新版文案。";
+  if (report.clicks / report.views < 0.025) return "点击率低于 2.5% 的示例参考线。请补充同期对照和留存数据，区分素材、文案与受众差异。";
+  if (report.spend && report.sales !== null && report.sales < report.spend * 2) return "投入产出比低于 2 的示例阈值。检查卖点和落地页是否一致，再测试新版文案。";
   return "保留当前素材作为对照，尝试只改变开场画面，比较点击率和成交成本。";
 }

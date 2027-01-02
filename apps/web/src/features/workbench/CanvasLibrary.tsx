@@ -7,15 +7,20 @@ import { useCopyLibraryAssetToProject, useLibraryItems } from "../../api/hooks/u
 import { assetPreviewUrl, outputPreviewUrl } from "../../lib/assetUrl";
 import { errorText } from "../../lib/errorText";
 import { API_BASE_URL } from "../../config/env";
-import type { TvcGraphNode } from "./tvcStore";
+import type { CanvasPoint, TvcGraphNode } from "./tvcStore";
 import styles from "./tvcCanvas.module.css";
 
-type Media = Pick<TvcGraphNode, "title" | "previewUrl" | "reference">;
+export type CanvasMedia = Pick<TvcGraphNode, "title" | "previewUrl" | "reference">;
+export interface MediaDrop {
+  position: CanvasPoint;
+  targetId?: string;
+}
 
-export function CanvasLibrary({ detail, nodes, onPick, onClose }: {
+export function CanvasLibrary({ detail, nodes, onPick, onDrag, onClose }: {
   detail: ProjectDetail;
   nodes: TvcGraphNode[];
-  onPick: (media: Media) => void;
+  onPick: (media: CanvasMedia, drop?: MediaDrop) => void;
+  onDrag: (place?: (drop: MediaDrop) => void) => void;
   onClose: () => void;
 }) {
   const [library, setLibrary] = useState(false);
@@ -25,7 +30,7 @@ export function CanvasLibrary({ detail, nodes, onPick, onClose }: {
   const upload = useUploadAsset();
   const fileInput = useRef<HTMLInputElement>(null);
   const query = useLibraryItems({ kind: "ALL", q, projectId: null, createdFrom: null, createdTo: null, modelIdentity: {} }, library);
-  const projectImages: Media[] = [
+  const projectImages: CanvasMedia[] = [
     ...detail.assets.filter((item) => item.mimeType.startsWith("image/")).map((asset) => ({
       title: asset.originalName || "项目图片", previewUrl: assetPreviewUrl(asset),
       reference: { kind: "asset" as const, id: asset.id },
@@ -43,11 +48,11 @@ export function CanvasLibrary({ detail, nodes, onPick, onClose }: {
     ? query.data?.pages.flatMap((page) => page.items).filter((item) => item.mimeType.startsWith("image/"))
       .map((item) => ({ title: item.name, previewUrl: item.thumbnailUrl, reference: { kind: "asset" as const, id: item.id } })) ?? []
     : projectImages.filter((item) => item.title.includes(q));
-  async function choose(item: Media) {
-    if (!library) return onPick(item);
+  async function choose(item: CanvasMedia, drop?: MediaDrop) {
+    if (!library) return onPick(item, drop);
     try {
       const asset = await copy.mutateAsync({ projectId: detail.id, itemId: item.reference!.id, kind: "REFERENCE" });
-      onPick({ title: item.title, previewUrl: assetPreviewUrl(asset), reference: { kind: "asset", id: asset.id } });
+      onPick({ title: item.title, previewUrl: assetPreviewUrl(asset), reference: { kind: "asset", id: asset.id } }, drop);
     } catch (error) {
       notification.error({ title: "素材导入失败", description: errorText(error) });
     }
@@ -72,8 +77,13 @@ export function CanvasLibrary({ detail, nodes, onPick, onClose }: {
     </div>
     <input placeholder="搜索图片" value={q} onChange={(event) => setQuery(event.target.value)}/>
     <div className={styles.photos}>
-      {items.map((item) => <button key={item.reference!.id} disabled={copy.isPending} title={item.title} onClick={() => void choose(item)}>
-        <img src={item.previewUrl} alt={item.title} loading="lazy"/>
+      {items.map((item) => <button key={item.reference!.id} disabled={copy.isPending} title={item.title}
+        draggable={!copy.isPending} onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = "copy";
+          event.dataTransfer.setData("application/x-framepilot-image", item.reference!.id);
+          onDrag((drop) => void choose(item, drop));
+        }} onDragEnd={() => onDrag()} onClick={() => void choose(item)}>
+        <img draggable={false} src={item.previewUrl} alt={item.title} loading="lazy"/>
         <span>{item.title}</span>
       </button>)}
     </div>
